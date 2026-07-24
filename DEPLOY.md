@@ -1,0 +1,134 @@
+# Deploying RentoQuick to Render
+
+One Render **Web Service** runs the whole app: the build compiles the Vite
+frontend, and Express serves `frontend/dist` alongside `/api` on the same
+origin (`server.js` does this when `NODE_ENV=production`). No separate static
+site, no CORS split.
+
+| | |
+|---|---|
+| Build command | `npm install && npm run build` |
+| Start command | `npm start` |
+| Health check | `/api/health` |
+| Node version | 22 |
+
+---
+
+## 0. Rotate the leaked keys first
+
+`backend/.env` in this project contains **live** Cloudinary, Razorpay, Groq,
+Gemini, SerpAPI and Google OAuth credentials. They have been sitting in a
+shared zip, so treat them as compromised: regenerate each one before going
+live, and put the new values only in Render's environment settings.
+`.gitignore` now excludes `.env`, so a fresh `git init` will not commit it —
+but if you push an existing repo that already tracked it, purge it from
+history first.
+
+## 1. MongoDB Atlas
+
+Render has no managed MongoDB.
+
+1. Create a free **M0** cluster at <https://cloud.mongodb.com>.
+2. Database Access → add a user with a strong password.
+3. Network Access → allow `0.0.0.0/0` (Render's outbound IPs are dynamic on
+   free/starter plans).
+4. Copy the `mongodb+srv://...` string — that is `MONGO_URI`.
+
+Seed data afterwards, if you want it, with
+`MONGO_URI="<atlas-uri>" npm run seed`.
+
+## 2. Push to GitHub
+
+```bash
+git init
+git add .
+git commit -m "Prepare RentoQuick for Render deployment"
+git branch -M main
+gh repo create rentoquick --private --source=. --push
+```
+
+Confirm `.env` is absent from `git status` before committing.
+
+## 3. Create the service on Render
+
+**Blueprint (uses `render.yaml`):** Dashboard → **New → Blueprint** → pick the
+repo → Apply. Render reads the service definition and prompts for every
+`sync: false` variable.
+
+**Or manually:** New → Web Service → connect the repo, then set Runtime
+`Node`, Build `npm install && npm run build`, Start `npm start`, Health check
+path `/api/health`.
+
+## 4. Environment variables
+
+Set these in Render (Blueprint prompts for them; otherwise Service →
+Environment). Values come from your rotated keys.
+
+Required for the app to boot:
+
+- `NODE_ENV=production` — without it Express will not serve the frontend
+- `MONGO_URI` — the Atlas string
+- `JWT_SECRET` — generate a long random value
+
+Set after the first deploy, once you know the URL:
+
+- `CLIENT_URL=https://<service>.onrender.com`
+- `FRONTEND_URL=https://<service>.onrender.com`
+- `GOOGLE_CALLBACK_URL=https://<service>.onrender.com/api/auth/google/callback`
+
+Feature keys — the app degrades gracefully without them (uploads fall back to
+local disk, AI features return null, email is skipped):
+
+`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`,
+`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `GROQ_API_KEY`, `GEMINI_API_KEY`,
+`SERP_API_KEY`, `EMAIL_SERVICE`, `EMAIL_USER`, `EMAIL_PASS`,
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+
+Build-time (Vite inlines them into the bundle, so a change needs a redeploy):
+
+`VITE_GOOGLE_CLIENT_ID`, `VITE_VAPID_PUBLIC_KEY`, `VITE_RAZORPAY_KEY_ID`.
+
+**Leave `VITE_API_URL` unset.** The frontend calls its own origin in
+production; setting it points the app at a different host.
+
+## 5. Post-deploy
+
+- **Google OAuth:** in Google Cloud Console add
+  `https://<service>.onrender.com` as an authorised JavaScript origin and
+  `https://<service>.onrender.com/api/auth/google/callback` as a redirect URI.
+- **Razorpay:** add the Render URL to your allowed domains.
+- **Redeploy** after setting `CLIENT_URL` — it is baked into the CSP
+  `connect-src` for websockets, so socket.io notifications need it.
+- Verify: `curl https://<service>.onrender.com/api/health`.
+
+## Free-tier caveats
+
+- The service **sleeps after 15 minutes idle**; the next request takes ~50s to
+  wake it. Socket.io connections drop while asleep.
+- The filesystem is **ephemeral** — anything written to
+  `backend/public/uploads` disappears on redeploy. Keep Cloudinary configured
+  so uploads go off-box.
+- Without `REDIS_URL` the app uses an in-memory cache and the background
+  product-verification queue is disabled (verification then only runs inline).
+  Add a Render **Key Value** instance and wire `REDIS_URL` to re-enable it —
+  see the commented block in `render.yaml`.
+- One free web service per account, and free instances have 512 MB RAM.
+
+## Changes made for deployment
+
+- `.gitignore` — keeps `.env`, `node_modules`, `dist` out of git.
+- `render.yaml` — the blueprint.
+- `package.json` — frontend installs with `--include=dev` so Vite is present
+  when Render sets `NODE_ENV=production`; backend installs `--omit=dev`.
+- `server.js` — loads `.env` by absolute path (`npm start` runs from the repo
+  root, so the old cwd-relative lookup silently found nothing); CSP now allows
+  Razorpay checkout, Google sign-in and same-origin websockets instead of
+  hardcoded `localhost:5000`.
+- `AuthContext.jsx` — socket.io connects to the current origin in production
+  rather than falling back to `localhost:5000`.
+- `aiSuggestService.js`, `grokVerifyService.js` — the Groq client is built
+  lazily; it was constructed at import time and **crashed the server on boot**
+  whenever `GROQ_API_KEY` was unset.
+- `redisCache.js`, `verificationQueue.js` — skip Redis cleanly when
+  `REDIS_URL` is absent instead of retrying `redis://redis:6379` forever.

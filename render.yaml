@@ -1,0 +1,118 @@
+# RentoQuick — Render Blueprint
+#
+# Deploys ONE web service: the Express backend builds and serves the Vite
+# frontend from frontend/dist (server.js does this when NODE_ENV=production),
+# so the API and the SPA share a single origin — no CORS split, no second service.
+#
+# Usage: push this repo to GitHub, then Render Dashboard → New → Blueprint.
+# Values marked `sync: false` are NOT stored here; Render prompts for them
+# (or you set them under Service → Environment). Keep secrets out of git.
+
+services:
+  - type: web
+    name: rentoquick
+    runtime: node
+    plan: free
+    region: singapore # closest to India; also: oregon, frankfurt, ohio, virginia
+    branch: main
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+
+      # ── Public URL of this service — set to the Render URL after first deploy
+      #    (e.g. https://rentoquick.onrender.com). Used for CORS, socket.io
+      #    origin, password-reset links and the Google OAuth callback.
+      - key: CLIENT_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+
+      # ── Database (MongoDB Atlas connection string) ──
+      - key: MONGO_URI
+        sync: false
+
+      # ── Auth ──
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+
+      # ── Media uploads ──
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+      # ── Payments ──
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+
+      # ── AI providers ──
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SERP_API_KEY
+        sync: false
+
+      # ── Email (Gmail app password) ──
+      - key: EMAIL_SERVICE
+        value: gmail
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+
+      # ── Web push ──
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+
+      # ── Build-time (Vite inlines these into the bundle) ──
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
+      - key: VITE_VAPID_PUBLIC_KEY
+        sync: false
+      - key: VITE_RAZORPAY_KEY_ID
+        sync: false
+      # Leave VITE_API_URL UNSET in production — the frontend then talks to its
+      # own origin. Setting it would point the app at another host.
+
+      # ── Redis / Key Value (optional) ──
+      # Without REDIS_URL the app falls back to an in-memory cache and skips the
+      # background verification queue. To enable it, uncomment the keyvalue
+      # service below and this block:
+      # - key: REDIS_URL
+      #   fromService:
+      #     type: keyvalue
+      #     name: rentoquick-cache
+      #     property: connectionString
+
+# databases / key-value stores
+# - Render has no managed MongoDB: use MongoDB Atlas (free M0) for MONGO_URI.
+# - Uncomment for Redis-backed cache + BullMQ verification queue:
+#
+# services:
+#   - type: keyvalue
+#     name: rentoquick-cache
+#     plan: free
+#     region: singapore
+#     maxmemoryPolicy: allkeys-lru
+#     ipAllowList: []

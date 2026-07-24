@@ -1,0 +1,63 @@
+services:
+  # 1. MongoDB Service
+  mongodb:
+    image: mongo:latest
+    container_name: rentoquick_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  # 2. Redis Service
+  redis:
+    image: redis:alpine
+    container_name: rentoquick_redis
+    ports:
+      - "6379:6379"
+
+  # 3. Backend Service
+  backend:
+    build: ./backend
+    container_name: rentoquick_backend
+    ports:
+      - "5000:5000"
+    env_file:
+      - ./backend/.env 
+    environment:
+      - MONGO_URI=mongodb://mongodb:27017/rentoquick
+      - PORT=5000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_URL=redis://redis:6379 
+      # Provided via ./backend/.env (env_file above) — never hardcode keys here
+      - GROQ_API_KEY=${GROQ_API_KEY}
+    depends_on:
+      - mongodb
+      - redis
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    # Container networking fix
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # 4. Frontend Service
+  frontend:
+    build: ./frontend
+    container_name: rentoquick_frontend
+    ports:
+      - "5173:5173"
+    env_file:
+      - ./frontend/.env 
+    environment:
+      - VITE_API_URL=http://localhost:5000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  mongo_data:

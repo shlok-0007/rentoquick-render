@@ -1,0 +1,22 @@
+{
+    "name": "rentoquick",
+    "version": "1.0.0",
+    "description": "RentoQuick P2P Rental Marketplace - MERN Stack",
+    "scripts": {
+        "start": "node backend/src/server.js",
+        "build": "npm run install:all && npm run build:frontend",
+        "install:all": "npm install --prefix backend --omit=dev && npm install --prefix frontend --include=dev",
+        "build:frontend": "npm run build --prefix frontend",
+        "dev:backend": "npm run dev --prefix backend",
+        "dev:frontend": "npm run dev --prefix frontend",
+        "seed": "npm run seed --prefix backend"
+    },
+    "author": "RentoQuick",
+    "engines": {
+        "node": ">=20"
+    },
+    "dependencies": {
+        "openai": "^6.44.0",
+        "zod": "^3.23.8"
+    }
+}
