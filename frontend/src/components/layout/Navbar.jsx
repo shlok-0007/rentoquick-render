@@ -12,7 +12,6 @@ import {
 const navLinks = [
     { label: 'Browse', to: '/listings' },
     { label: 'How it Works', to: '/#how-it-works' },
-    { label: 'Reviews', to: '/#reviews' },
 ];
 
 export default function Navbar() {

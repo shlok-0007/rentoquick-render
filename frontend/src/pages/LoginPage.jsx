@@ -86,11 +86,12 @@ export default function LoginPage() {
 
             <div className="w-full max-w-md">
                 <Link to="/" className="flex items-center justify-center gap-2 mb-8 group">
-                    <img
-                        src="/favicon.png"
-                        alt="RentoQuick Logo"
-                        className="w-10 h-10 rounded-xl object-contain shadow-lg shadow-primary-500/20 group-hover:shadow-primary-500/40 transition-shadow"
-                    />
+                    <div className="relative">
+                        <div className="absolute inset-0 bg-gradient-to-br from-primary-500 to-primary-300 rounded-xl blur-md opacity-50 group-hover:opacity-80 transition-opacity" />
+                        <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-primary-300 flex items-center justify-center shadow-lg shadow-primary-500/30">
+                            <Zap className="w-5 h-5 text-white" fill="white" />
+                        </div>
+                    </div>
                     <span className="font-display font-bold text-2xl gradient-text">RentoQuick</span>
                 </Link>
 
