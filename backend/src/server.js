@@ -83,6 +83,13 @@ app.use(helmet({
     // Cloudinary/Google assets are cross-origin; don't block them.
     crossOriginEmbedderPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    // Google Identity Services signs in through a popup that must talk back to
+    // this window. Helmet's default COOP (`same-origin`) severs that link, so
+    // the popup hangs blank on accounts.google.com/gsi/transform and never
+    // returns a credential. `same-origin-allow-popups` keeps this document
+    // isolated from anything that opens IT, while still allowing popups WE open
+    // to reach us — which is exactly what Google documents for GSI.
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
 }));
 app.use(cors({
     origin: clientUrl || ['http://localhost:5173', 'http://localhost:3000'],
