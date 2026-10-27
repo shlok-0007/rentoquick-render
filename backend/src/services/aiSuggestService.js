@@ -1,7 +1,7 @@
 /**
  * AI Auto-Fill Suggestion Service  (v4 — Redis + Circuit Breaker + Groq)
  *
- * Calls the Groq API (llama-3.3-70b-versatile) through the openai SDK
+ * Calls the Groq API (llama-3.1-8b-instant by default) through the openai SDK
  * to generate listing field suggestions (category, description, suggestedPrice, tags)
  * from a product title.
  *
@@ -36,7 +36,7 @@ function getGroq() {
   return groqClient;
 }
 
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
 
 // ── In-memory LRU cache (L1 — avoids hitting Redis/Mongo on every request) ──
 const MEMORY_CACHE_MAX = 200;
