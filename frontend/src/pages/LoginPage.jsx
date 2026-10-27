@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -62,15 +62,16 @@ export default function LoginPage() {
         }
     };
 
-    const handleGoogleSuccess = async (credentialResponse) => {
+    const handleGoogleSuccess = useCallback(async (credentialResponse) => {
         try {
             await googleLogin(credentialResponse.credential);
             toast.success('Welcome back! 👋');
             navigate('/');
-        } catch (err) {
+        } catch {
             toast.error('Google login failed');
         }
-    };
+    }, [googleLogin, navigate]);
+    const handleGoogleError = useCallback(() => toast.error('Google Login Failed'), []);
 
     const fillDemo = () => {
         if (!import.meta.env.DEV) return;
@@ -158,9 +159,9 @@ export default function LoginPage() {
                     <div className="flex justify-center">
                         <GoogleLogin
                             onSuccess={handleGoogleSuccess}
-                            onError={() => toast.error('Google Login Failed')}
+                            onError={handleGoogleError}
                             useOneTap
-                            width="100%"
+                            width="320"
                             theme="outline"
                             shape="pill"
                         />

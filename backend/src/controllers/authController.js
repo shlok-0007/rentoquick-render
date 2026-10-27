@@ -35,10 +35,19 @@ exports.register = async (req, res, next) => {
         const user = await User.create(userData);
 
         // Send OTP email
-        await sendVerificationEmail(email, otp);
-        console.log(`📧 OTP for ${email}: ${otp}`);
+        const emailResult = await sendVerificationEmail(user.email, otp);
+        if (!emailResult.ok) {
+            console.error(`[AUTH] Registration email delivery failed for ${user.email}: ${emailResult.error}`);
+        }
 
-        res.status(201).json({ success: true, message: 'Registration successful. Please verify your email.', email: user.email });
+        res.status(201).json({
+            success: true,
+            message: emailResult.ok
+                ? 'Registration successful. Please verify your email.'
+                : 'Account created, but the verification email could not be sent. Please use Resend Code to try again.',
+            email: user.email,
+            emailSent: emailResult.ok,
+        });
     } catch (err) {
         next(err);
     }
@@ -59,8 +68,14 @@ exports.forgotPassword = async (req, res, next) => {
         user.passwordResetExpires = new Date(Date.now() + 10 * 60 * 1000);
         await user.save();
 
-        await sendPasswordResetEmail(email, resetToken);
-        console.log(`📧 Password reset token for ${email}: ${resetToken}`);
+        const emailResult = await sendPasswordResetEmail(user.email, resetToken);
+        if (!emailResult.ok) {
+            console.error(`[AUTH] Password reset email delivery failed for ${user.email}: ${emailResult.error}`);
+            return res.status(503).json({
+                success: false,
+                message: 'Could not send the password reset email. Please try again later.',
+            });
+        }
 
         res.json({ success: true, message: 'If this email exists, a reset link has been sent' });
     } catch (err) {
@@ -293,8 +308,14 @@ exports.resendOTP = async (req, res, next) => {
         user.emailVerificationExpires = new Date(Date.now() + 10 * 60 * 1000);
         await user.save();
 
-        await sendVerificationEmail(user.email, otp);
-        console.log(`📧 Resent OTP for ${user.email}: ${otp}`);
+        const emailResult = await sendVerificationEmail(user.email, otp);
+        if (!emailResult.ok) {
+            console.error(`[AUTH] Resend email delivery failed for ${user.email}: ${emailResult.error}`);
+            return res.status(503).json({
+                success: false,
+                message: 'Could not send the verification email. Please try again later.',
+            });
+        }
 
         res.json({ success: true, message: 'New OTP sent to your email' });
     } catch (err) {

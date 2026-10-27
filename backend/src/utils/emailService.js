@@ -1,25 +1,44 @@
 const nodemailer = require('nodemailer');
 
+const getSmtpCredentials = () => {
+    // render.yaml uses EMAIL_USER / EMAIL_PASS; retain SMTP_* aliases for
+    // existing local deployments and other SMTP providers.
+    const user = (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
+    const rawPass = (process.env.SMTP_PASS || process.env.EMAIL_PASS || '').trim();
+    const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+    const isGmail = host.toLowerCase() === 'smtp.gmail.com' || process.env.EMAIL_SERVICE?.toLowerCase() === 'gmail';
+    // Google displays App Passwords in groups separated by spaces. Those spaces
+    // are visual only and must not be sent as part of the SMTP password.
+    const pass = isGmail
+        ? rawPass.replace(/\s+/g, '')
+        : rawPass;
+    if (!user || !pass) {
+        throw new Error('Email credentials are not configured. Set EMAIL_USER and EMAIL_PASS (or SMTP_USER and SMTP_PASS) in the backend environment.');
+    }
+    if (isGmail && pass.length !== 16) {
+        throw new Error(`Gmail SMTP requires a 16-character Google App Password; the configured password is ${pass.length} characters after spaces are removed. Check backend/.env (or the backend service environment) and restart the backend.`);
+    }
+    return { user, pass };
+};
+
 /**
  * Builds a nodemailer transporter using SMTP settings from environment.
  * Defaults to Gmail on port 587 with STARTTLS. (6.6)
  */
 const createTransporter = () => {
+    const auth = getSmtpCredentials();
     return nodemailer.createTransport({
         host: process.env.SMTP_HOST || 'smtp.gmail.com',
         port: Number(process.env.SMTP_PORT) || 587,
         secure: process.env.SMTP_SECURE === 'true',
         requireTLS: true,
-        auth: {
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-        },
+        auth,
     });
 };
 
 const buildFromAddress = () => {
     const name = process.env.SMTP_FROM_NAME || 'RentoQuick';
-    const email = process.env.SMTP_USER || 'noreply@rentoquick.com';
+    const email = process.env.SMTP_USER || process.env.EMAIL_USER || 'noreply@rentoquick.com';
     return `"${name}" <${email}>`;
 };
 
@@ -94,12 +113,13 @@ const sendPasswordResetEmail = async (email, resetToken) => {
 
 const verifyEmailConfig = async () => {
     try {
+        getSmtpCredentials();
         const transporter = createTransporter();
         await transporter.verify();
         console.log('SMTP connection verified - emails will be delivered via', process.env.SMTP_HOST || 'smtp.gmail.com');
     } catch (err) {
         console.warn('SMTP connection failed:', err.message);
-        console.warn('   Email delivery will not work. Check SMTP_HOST, SMTP_USER, and SMTP_PASS in .env');
+        console.warn('   Configure EMAIL_USER and EMAIL_PASS (or SMTP_USER and SMTP_PASS) in the backend environment. For Gmail, the password must be an App Password.');
     }
 };
 

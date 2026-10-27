@@ -4,19 +4,18 @@ import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../api';
 import toast from 'react-hot-toast';
 import { ShieldCheck, Mail, Loader2, ArrowRight, RefreshCw } from 'lucide-react';
-import { useLanguage } from '../context/LanguageContext';
 
 export default function VerifyEmailPage() {
-    const { verifyEmail, updateUser } = useAuth();
-    const { t } = useLanguage();
+    const { verifyEmail } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const [otp, setOtp] = useState(['', '', '', '', '', '']);
     const [loading, setLoading] = useState(false);
     const [resending, setResending] = useState(false);
-    const [timer, setTimer] = useState(60);
+    const [timer, setTimer] = useState(location.state?.emailSent === false ? 0 : 60);
     const inputRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
     const email = location.state?.email;
+    const emailSent = location.state?.emailSent;
 
     useEffect(() => {
         if (!email) {
@@ -78,7 +77,7 @@ export default function VerifyEmailPage() {
             toast.success('New code sent to your email');
             setTimer(60);
         } catch (err) {
-            toast.error('Failed to resend code');
+            toast.error(err.response?.data?.message || 'Failed to resend code');
         } finally {
             setResending(false);
         }
@@ -98,7 +97,9 @@ export default function VerifyEmailPage() {
 
                 <h1 className="text-3xl font-black text-surface-900 mb-2">Verify your email</h1>
                 <p className="text-surface-500 font-bold mb-8">
-                    We've sent a 6-digit code to <br />
+                    {emailSent === false
+                        ? 'Your account is ready, but the code could not be emailed yet. Use Resend Code below to try again.'
+                        : "We've sent a 6-digit code to"} <br />
                     <span className="text-surface-900">{email}</span>
                 </p>
 
