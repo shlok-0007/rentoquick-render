@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -62,17 +62,21 @@ export default function RegisterPage() {
 
         try {
             setLoading(true);
-            const { email } = await register({
+            const { email, emailSent } = await register({
                 name: form.name,
                 email: form.email,
                 password: form.password,
-                phone: form.phone,
+                phone: form.phone.trim() || undefined,
                 referralCode: form.referralCode
             });
-            toast.success('Registration successful! Please verify your email. 🚀');
+            if (emailSent === false) {
+                toast.error('Account created, but the OTP email could not be sent. You can retry from the verification page.');
+            } else {
+                toast.success('Registration successful! Please verify your email. 🚀');
+            }
             // Clear stored referral code after use
             localStorage.removeItem('rq_referral_code');
-            navigate('/verify-email', { state: { email } });
+            navigate('/verify-email', { state: { email, emailSent } });
         } catch (err) {
             toast.error(err.response?.data?.message || 'Registration failed');
         } finally {
@@ -80,15 +84,16 @@ export default function RegisterPage() {
         }
     };
 
-    const handleGoogleSuccess = async (credentialResponse) => {
+    const handleGoogleSuccess = useCallback(async (credentialResponse) => {
         try {
             await googleLogin(credentialResponse.credential);
             toast.success('Welcome to RentoQuick! 🚀');
             navigate('/');
-        } catch (err) {
+        } catch {
             toast.error('Google registration failed');
         }
-    };
+    }, [googleLogin, navigate]);
+    const handleGoogleError = useCallback(() => toast.error('Google Login Failed'), []);
 
     const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -227,11 +232,11 @@ export default function RegisterPage() {
                     <div className="flex justify-center">
                         <GoogleLogin
                             onSuccess={handleGoogleSuccess}
-                            onError={() => toast.error('Google Login Failed')}
+                            onError={handleGoogleError}
                             shape="pill"
                             theme="outline"
                             text="signup_with"
-                            width="100%"
+                            width="320"
                         />
                     </div>
 

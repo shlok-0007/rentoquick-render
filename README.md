@@ -168,6 +168,11 @@ GOOGLE_CLIENT_ID=your_google_client_id
 FRONTEND_URL=http://localhost:5173
 ```
 
+For a deployed backend, add these variables to the backend service's environment
+(for example, **Render → Service → Environment**) and redeploy. With Gmail,
+`SMTP_PASS` must be a Google App Password; a normal account password will not
+work. Keep credentials out of source control.
+
 ### Frontend Environment Variables
 
 Create a `.env` file in the `frontend/` directory:

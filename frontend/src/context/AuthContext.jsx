@@ -108,8 +108,8 @@ export const AuthProvider = ({ children }) => {
 
     const register = useCallback(async (data) => {
         const res = await authAPI.register(data);
-        const { email } = res.data;
-        return { email };
+        const { email, emailSent } = res.data;
+        return { email, emailSent };
     }, []);
 
     const verifyEmail = useCallback(async (email, otp) => {
