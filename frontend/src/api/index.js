@@ -160,6 +160,7 @@ export const aiAPI = {
 
 export const messagesAPI = {
     send: (data) => api.post('/messages', data),
+    startConversation: (data) => api.post('/messages/conversations', data),
     getConversations: () => api.get('/messages/conversations'),
     getMessages: (conversationId) => api.get(`/messages/${conversationId}`),
 };

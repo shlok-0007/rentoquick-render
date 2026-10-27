@@ -67,18 +67,25 @@ const initSocket = (server) => {
         });
 
         // ── Real-time private message ──
-        socket.on('private_message', async (data) => {
+        socket.on('private_message', async (data, acknowledge) => {
             try {
                 const { receiverId, content, listingId } = data;
                 // Use authenticated socket user ID, ignore client-provided senderId
                 const senderId = socket.userId;
-                if (!senderId) return; // Reject unauthenticated messages
+                if (!senderId) {
+                    acknowledge?.({ success: false, message: 'Please log in before sending messages.' });
+                    return; // Reject unauthenticated messages
+                }
                 const senderName = socket.userName || 'User';
                 const senderAvatar = socket.userAvatar || '';
-                if (!receiverId || !content || !senderId) return;
+                if (!receiverId || !content || !senderId) {
+                    acknowledge?.({ success: false, message: 'Receiver and message content are required.' });
+                    return;
+                }
 
                 // Dynamically import to avoid circular dependency
                 const Message = require('../models/Message');
+                const Conversation = require('../models/Conversation');
                 const User = require('../models/User');
                 const FlaggedMessage = require('../models/FlaggedMessage');
                 const { sanitizeMessage } = require('../services/chatGuardrails');
@@ -100,6 +107,14 @@ const initSocket = (server) => {
                     content: finalContent,
                     listing: listingId || undefined
                 });
+                await Conversation.findOneAndUpdate(
+                    { _id: conversationId },
+                    {
+                        $setOnInsert: { participants: [senderId, receiverId], createdBy: senderId },
+                        $set: { ...(listingId ? { listing: listingId } : {}), lastMessage: message._id },
+                    },
+                    { upsert: true, new: true, setDefaultsOnInsert: true }
+                );
 
                 if (sanitization.wasModified) {
                     await FlaggedMessage.create({
@@ -146,8 +161,11 @@ const initSocket = (server) => {
                     content: finalContent.length > 50 ? finalContent.substring(0, 50) + '...' : finalContent,
                     link: `/messages?id=${conversationId}`
                 });
+
+                acknowledge?.({ success: true, message: populated });
             } catch (err) {
                 console.error('Error handling private_message:', err);
+                acknowledge?.({ success: false, message: 'Message could not be sent. Please try again.' });
             }
         });
 
