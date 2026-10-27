@@ -5,16 +5,14 @@ const DEDUP_WINDOW_MS = 5000; // 5 seconds
 const userDedup = new Map();
 
 // Periodically clean stale entries (every 60 seconds)
-if (process.env.NODE_ENV !== 'test') {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, val] of userDedup) {
-      if (now - val.timestamp > DEDUP_WINDOW_MS * 2) {
-        userDedup.delete(key);
-      }
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, val] of userDedup) {
+    if (now - val.timestamp > DEDUP_WINDOW_MS * 2) {
+      userDedup.delete(key);
     }
-  }, 60 * 1000);
-}
+  }
+}, 60 * 1000);
 
 /**
  * POST /api/ai/suggest
