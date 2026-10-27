@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { messagesAPI, authAPI } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -41,13 +41,21 @@ export default function ChatPage() {
                 if (targetUserId) {
                     const existing = convs.find(c => c.otherUser?._id === targetUserId);
                     if (existing) {
-                        setSearchParams({ id: existing._id });
+                        const listingId = searchParams.get('listingId');
+                        const params = { id: existing._id };
+                        if (listingId && !existing.lastMessage?.content) params.listingId = listingId;
+                        setSearchParams(params);
                     } else {
                         const tempId = [user._id, targetUserId].sort().join('-');
                         const listingId = searchParams.get('listingId');
                         const newParams = { id: tempId };
                         if (listingId) newParams.listingId = listingId;
                         setSearchParams(newParams);
+
+                        // Persist the conversation immediately, even before either
+                        // participant has sent a message.
+                        messagesAPI.startConversation({ otherUserId: targetUserId, listingId: listingId || undefined })
+                            .catch(err => toast.error(err.response?.data?.message || 'Could not start this conversation'));
 
                         // Seed the sidebar/header with the real user info instead of leaving it
                         // blank/"Loading..." (and unable to send, since otherUserId comes from
@@ -125,13 +133,21 @@ export default function ChatPage() {
             }
             // Update conversation list (move to top, update last message)
             setConversations(prev => {
-                const exists = prev.find(c => c._id === msgConvId);
-                const isReceiver = msg.receiver?._id === user._id;
-                return [exists, ...prev.filter(c => c._id !== msgConvId)].map(c =>
-                    c._id === msgConvId
-                        ? { ...c, lastMessage: msg, unreadCount: c._id === activeConvId ? 0 : (isReceiver ? (c.unreadCount || 0) + 1 : c.unreadCount) }
-                        : c
-                );
+                const existing = prev.find(c => c._id === msgConvId);
+                const receiverId = msg.receiver?._id || msg.receiver;
+                const isReceiver = String(receiverId) === String(user._id);
+                const conversation = existing || {
+                    _id: msgConvId,
+                    otherUser: isReceiver ? msg.sender : null,
+                    unreadCount: 0,
+                };
+                return [{
+                    ...conversation,
+                    lastMessage: msg,
+                    unreadCount: msgConvId === activeConvId
+                        ? 0
+                        : (isReceiver ? (conversation.unreadCount || 0) + 1 : conversation.unreadCount || 0),
+                }, ...prev.filter(c => c._id !== msgConvId)];
             });
         };
 
@@ -214,71 +230,35 @@ export default function ChatPage() {
         // Only attach listing context to the first message of a new conversation
         const listingId = pendingListingId || undefined;
 
-        // Use Socket.io for real-time delivery
-        if (socket && socket.connected) {
-            setSending(true);
-            socket.emit('private_message', {
-                receiverId: otherUserId,
-                content: content.trim(),
-                senderId: user._id,
-                senderName: user.name,
-                senderAvatar: user.avatar,
-                listingId,
-            });
-            // Optimistic UI: show message immediately
-            setMessages(prev => [...prev, {
-                _id: 'temp-' + Date.now(),
-                conversationId: activeConvId,
-                sender: { _id: user._id, name: user.name, avatar: user.avatar },
-                receiver: { _id: otherUserId },
-                content: content.trim(),
-                isRead: false,
-                createdAt: new Date(),
-            }]);
+        // Use the authenticated HTTP endpoint as the source of truth. The server
+        // broadcasts successful saves over Socket.IO, so delivery doesn't depend
+        // on the realtime connection being ready when a listing inquiry starts.
+        setSending(true);
+        try {
+            const res = await messagesAPI.send({ receiverId: otherUserId, content: content.trim(), listingId });
+            const sentMessage = res.data.message;
+            setMessages(prev => prev.some(message => message._id === sentMessage._id)
+                ? prev
+                : [...prev, sentMessage]);
             setContent('');
-            setSending(false);
-
-            // Update conversation list
             setConversations(prev => {
-                const exists = prev.find(c => c._id === activeConvId);
-                if (exists) {
-                    return [exists, ...prev.filter(c => c._id !== activeConvId)].map(c =>
-                        c._id === activeConvId
-                            ? { ...c, lastMessage: { content: content.trim(), sender: user._id, createdAt: new Date() } }
-                            : c
-                    );
-                }
-                // Brand new conversation - create a placeholder
-                return [{
-                    _id: activeConvId,
-                    lastMessage: { content: content.trim(), sender: user._id, createdAt: new Date() },
-                    unreadCount: 0,
-                    otherUser: { _id: otherUserId, name: 'Loading...', avatar: '' },
-                }, ...prev];
+                const existing = prev.find(c => c._id === activeConvId);
+                const updated = existing
+                    ? { ...existing, lastMessage: sentMessage }
+                    : {
+                        _id: activeConvId,
+                        lastMessage: sentMessage,
+                        unreadCount: 0,
+                        otherUser: activeConv?.otherUser,
+                    };
+                return [updated, ...prev.filter(c => c._id !== activeConvId)];
             });
-
-            if (listingId) {
-                setSearchParams({ id: activeConvId }, { replace: true });
-            }
-        } else {
-            // Fallback to REST API if socket not connected
-            setSending(true);
-            try {
-                const res = await messagesAPI.send({ receiverId: otherUserId, content: content.trim(), listingId });
-                setMessages(prev => [...prev, { ...res.data.message, sender: { _id: user._id, name: user.name, avatar: user.avatar } }]);
-                setContent('');
-                setConversations(prev => prev.map(c =>
-                    c._id === activeConvId
-                        ? { ...c, lastMessage: res.data.message }
-                        : c
-                ));
-                if (res.data.warning) toast(res.data.warning, { icon: '⚠️' });
-                if (listingId) setSearchParams({ id: activeConvId }, { replace: true });
-            } catch (err) {
-                toast.error('Message failed to send');
-            } finally {
-                setSending(false);
-            }
+            if (res.data.warning) toast(res.data.warning, { icon: '⚠️' });
+            if (listingId) setSearchParams({ id: activeConvId }, { replace: true });
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Message failed to send');
+        } finally {
+            setSending(false);
         }
     };
 
