@@ -2,8 +2,14 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const User = require('../models/User');
 const { generateToken } = require('../utils/helpers');
-const { sendVerificationEmail, sendPasswordResetEmail } = require('../utils/emailService');
+const { sendVerificationEmail, sendPasswordResetEmail, sendWithBudget } = require('../utils/emailService');
 const { isCloudinaryConfigured } = require('../utils/cloudinary');
+
+// Keep the HTTP response inside the frontend's 15s axios timeout even when
+// the email provider is slow or unreachable (e.g. Render free tier blocks
+// outbound SMTP). The account is already created at this point, so a slow
+// email must never make the UI report "Registration failed".
+const EMAIL_RESPONSE_BUDGET_MS = Number(process.env.EMAIL_RESPONSE_BUDGET_MS) || 8000;
 
 // POST /api/auth/register
 exports.register = async (req, res, next) => {
@@ -12,7 +18,13 @@ exports.register = async (req, res, next) => {
 
         const existing = await User.findOne({ email: email.toLowerCase() });
         if (existing) {
-            return res.status(400).json({ success: false, message: 'Email already registered' });
+            return res.status(400).json({
+                success: false,
+                needsVerification: !existing.isEmailVerified,
+                message: existing.isEmailVerified
+                    ? 'Email already registered. Please log in instead.'
+                    : 'This email is already registered but not verified. Open the verification page and tap Resend Code to get a new OTP.',
+            });
         }
 
         const userData = { name, email, password, phone };
@@ -34,8 +46,8 @@ exports.register = async (req, res, next) => {
 
         const user = await User.create(userData);
 
-        // Send OTP email
-        const emailResult = await sendVerificationEmail(user.email, otp);
+        // Send OTP email (bounded so a blocked/slow provider can't stall the request)
+        const emailResult = await sendWithBudget(sendVerificationEmail, user.email, otp, EMAIL_RESPONSE_BUDGET_MS);
         if (!emailResult.ok) {
             console.error(`[AUTH] Registration email delivery failed for ${user.email}: ${emailResult.error}`);
         }
@@ -68,7 +80,7 @@ exports.forgotPassword = async (req, res, next) => {
         user.passwordResetExpires = new Date(Date.now() + 10 * 60 * 1000);
         await user.save();
 
-        const emailResult = await sendPasswordResetEmail(user.email, resetToken);
+        const emailResult = await sendWithBudget(sendPasswordResetEmail, user.email, resetToken, EMAIL_RESPONSE_BUDGET_MS);
         if (!emailResult.ok) {
             console.error(`[AUTH] Password reset email delivery failed for ${user.email}: ${emailResult.error}`);
             return res.status(503).json({
@@ -308,7 +320,7 @@ exports.resendOTP = async (req, res, next) => {
         user.emailVerificationExpires = new Date(Date.now() + 10 * 60 * 1000);
         await user.save();
 
-        const emailResult = await sendVerificationEmail(user.email, otp);
+        const emailResult = await sendWithBudget(sendVerificationEmail, user.email, otp, EMAIL_RESPONSE_BUDGET_MS);
         if (!emailResult.ok) {
             console.error(`[AUTH] Resend email delivery failed for ${user.email}: ${emailResult.error}`);
             return res.status(503).json({

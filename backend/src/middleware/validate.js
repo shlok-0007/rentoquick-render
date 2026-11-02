@@ -3,8 +3,10 @@ const validate = (schema) => (req, res, next) => {
         schema.parse(req.body);
         next();
     } catch (err) {
-        if (!err || typeof err.errors?.map !== 'function') return next(err);
-        const errors = err.errors.map(e => ({ field: e.path.join('.'), message: e.message }));
+        // Zod v4 exposes `issues`; `.errors` was removed.
+        const issues = err?.issues || err?.errors;
+        if (!err || !Array.isArray(issues)) return next(err);
+        const errors = issues.map(e => ({ field: e.path.join('.'), message: e.message }));
         res.status(400).json({ success: false, message: errors[0]?.message || 'Validation failed', errors });
     }
 };

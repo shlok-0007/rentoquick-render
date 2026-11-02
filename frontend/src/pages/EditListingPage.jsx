@@ -195,15 +195,17 @@ export default function EditListingPage() {
             return true;
         } catch (err) {
             if (err instanceof z.ZodError) {
+                // Zod v4 exposes `issues`; `.errors` was removed.
+                const issues = err.issues || err.errors || [];
                 const errs = {};
-                err.errors.forEach((e) => {
+                issues.forEach((e) => {
                     const path = e.path.join('.');
                     errs[path] = e.message;
                 });
                 setErrors(prev => ({ ...prev, ...errs }));
                 if (showError) {
                     // Render each error as its own readable toast (no \n garbling)
-                    err.errors.forEach((e, idx) => {
+                    issues.forEach((e, idx) => {
                         const path = e.path.join('.');
                         const label = FIELD_LABELS[path] || path;
                         toast.error(`${label}: ${e.message}`, {

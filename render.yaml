@@ -69,7 +69,21 @@ services:
       - key: SERP_API_KEY
         sync: false
 
-      # ── Email (Gmail app password) ──
+      # ── Email ──
+      # IMPORTANT: Render FREE web services block outbound SMTP (ports 25/465/587),
+      # so Gmail/nodemailer silently hangs for 2–3 min and the OTP never arrives.
+      # Use an HTTPS email API instead: set RESEND_API_KEY or BREVO_API_KEY.
+      # SMTP vars below remain for local dev / paid instances.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      # "RentoQuick <no-reply@yourdomain.com>" (Resend) or the verified sender
+      # address in Brevo. For Brevo you can also set EMAIL_FROM_ADDRESS.
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
       - key: EMAIL_SERVICE
         value: gmail
       - key: EMAIL_USER

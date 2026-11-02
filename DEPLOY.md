@@ -81,9 +81,29 @@ local disk, AI features return null, email is skipped):
 
 `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`,
 `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `GROQ_API_KEY`, `GEMINI_API_KEY`,
-`SERP_API_KEY`, `EMAIL_SERVICE`, `EMAIL_USER`, `EMAIL_PASS`,
-`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
+`SERP_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+
+### Email (required for registration OTPs)
+
+**Render free web services block outbound SMTP traffic on ports 25, 465 and
+587.** Gmail/nodemailer therefore hangs until the TCP timeout (2–3 minutes) and
+the OTP is never delivered. Because the old code waited for that send before
+responding, the frontend's 15s axios timeout fired first and showed
+"Registration failed" even though the account had already been created.
+
+Set **one** of these HTTPS email providers in Render:
+
+- `RESEND_API_KEY` — from <https://resend.com> (free tier available), plus
+  `EMAIL_FROM="RentoQuick <no-reply@yourdomain.com>"`. For testing,
+  `onboarding@resend.dev` only delivers to the Resend account owner.
+- `BREVO_API_KEY` — from <https://brevo.com>, plus a verified sender in
+  `EMAIL_FROM_ADDRESS` (a Gmail address works once verified in Brevo).
+
+SMTP (`EMAIL_USER`/`EMAIL_PASS`) still works locally and on paid Render
+instances. The server now also caps the email wait at 8s
+(`EMAIL_RESPONSE_BUDGET_MS`), so registration responds even if the provider is
+down; the user can retry the OTP from the verification page.
 
 Build-time (Vite inlines them into the bundle, so a change needs a redeploy):
 
@@ -106,6 +126,8 @@ production; setting it points the app at a different host.
 
 - The service **sleeps after 15 minutes idle**; the next request takes ~50s to
   wake it. Socket.io connections drop while asleep.
+- **Outbound SMTP is blocked on free instances** (ports 25/465/587). Use
+  `RESEND_API_KEY` or `BREVO_API_KEY` for email — see section 4.
 - The filesystem is **ephemeral** — anything written to
   `backend/public/uploads` disappears on redeploy. Keep Cloudinary configured
   so uploads go off-box.

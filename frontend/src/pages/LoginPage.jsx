@@ -28,14 +28,18 @@ export default function LoginPage() {
             return true;
         } catch (err) {
             if (err instanceof z.ZodError) {
+                // Zod v4 exposes `issues`; `.errors` was removed.
+                const issues = err.issues || err.errors || [];
                 const errs = {};
-                err.errors.forEach((e) => {
+                issues.forEach((e) => {
                     errs[e.path[0]] = e.message;
                 });
                 setErrors(errs);
                 // Show flash-like toast message for validation errors
-                const firstError = err.errors[0];
-                toast.error(`${firstError.path[0].charAt(0).toUpperCase() + firstError.path[0].slice(1)}: ${firstError.message}`);
+                const firstError = issues[0];
+                if (firstError) {
+                    toast.error(`${firstError.path[0].charAt(0).toUpperCase() + firstError.path[0].slice(1)}: ${firstError.message}`);
+                }
             }
             return false;
         }
@@ -50,7 +54,8 @@ export default function LoginPage() {
             const { requiresVerification } = await login(form.email, form.password);
             if (requiresVerification) {
                 toast.success('Please verify your email to continue');
-                navigate('/verify-email');
+                // Pass the email so the verify page can show it and resend the OTP.
+                navigate('/verify-email', { state: { email: form.email } });
             } else {
                 toast.success('Welcome back! 👋');
                 navigate('/');

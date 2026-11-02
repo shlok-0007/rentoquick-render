@@ -98,7 +98,7 @@ export default function ProfilePage() {
     const handleSave = async () => {
         const result = profileSchema.safeParse(form);
         if (!result.success) {
-            toast.error(result.error.errors[0].message);
+            toast.error((result.error.issues || result.error.errors)[0].message);
             return;
         }
 
@@ -119,7 +119,7 @@ export default function ProfilePage() {
         e.preventDefault();
         const result = passwordSchema.safeParse(passwordForm);
         if (!result.success) {
-            toast.error(result.error.errors[0].message);
+            toast.error((result.error.issues || result.error.errors)[0].message);
             return;
         }
 
