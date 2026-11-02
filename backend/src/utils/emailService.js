@@ -1,5 +1,28 @@
 const nodemailer = require('nodemailer');
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Provider selection
+//
+// Render's FREE web services block all outbound traffic to SMTP ports
+// (25, 465, 587). A Gmail/nodemailer transport therefore hangs until the TCP
+// timeout (2–3 minutes) and then fails — which used to stall registration
+// past the frontend's 15s axios timeout, so the UI reported "Registration
+// failed" even though the account had been created.
+//
+// Set RESEND_API_KEY or BREVO_API_KEY to send over HTTPS instead (works on
+// Render's free plan). SMTP stays as the fallback for local development or
+// paid Render instances, protected by short timeouts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const HTTP_TIMEOUT_MS = Number(process.env.EMAIL_HTTP_TIMEOUT_MS) || 10000;
+const SMTP_CONNECTION_TIMEOUT_MS = Number(process.env.EMAIL_SMTP_CONNECTION_TIMEOUT_MS) || 10000;
+
+const getHttpProvider = () => {
+    if (process.env.RESEND_API_KEY) return 'resend';
+    if (process.env.BREVO_API_KEY) return 'brevo';
+    return null;
+};
+
 const getSmtpCredentials = () => {
     // render.yaml uses EMAIL_USER / EMAIL_PASS; retain SMTP_* aliases for
     // existing local deployments and other SMTP providers.
@@ -24,6 +47,9 @@ const getSmtpCredentials = () => {
 /**
  * Builds a nodemailer transporter using SMTP settings from environment.
  * Defaults to Gmail on port 587 with STARTTLS. (6.6)
+ *
+ * `family: 4` is important on Render: Render does not support IPv6, and
+ * Node's DNS resolver can otherwise pick an AAAA record and hang.
  */
 const createTransporter = () => {
     const auth = getSmtpCredentials();
@@ -33,6 +59,10 @@ const createTransporter = () => {
         secure: process.env.SMTP_SECURE === 'true',
         requireTLS: true,
         auth,
+        family: 4,
+        connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+        greetingTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+        socketTimeout: SMTP_CONNECTION_TIMEOUT_MS * 2,
     });
 };
 
@@ -42,7 +72,66 @@ const buildFromAddress = () => {
     return `"${name}" <${email}>`;
 };
 
+const buildFromEmail = () =>
+    process.env.EMAIL_FROM_ADDRESS || process.env.SMTP_USER || process.env.EMAIL_USER || 'noreply@rentoquick.com';
+
+const readResponseBody = async (res) => {
+    const text = await res.text();
+    try {
+        return JSON.parse(text);
+    } catch {
+        return { raw: text };
+    }
+};
+
+const sendWithResend = async ({ to, subject, html }) => {
+    const from = process.env.EMAIL_FROM || `RentoQuick <${buildFromEmail()}>`;
+    const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ from, to: [to], subject, html }),
+        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+    });
+    const body = await readResponseBody(res);
+    if (!res.ok) {
+        throw new Error(`Resend responded ${res.status}: ${body?.message || body?.raw || 'unknown error'}`);
+    }
+    console.log(`Email sent to ${to} via Resend - id: ${body?.id || 'n/a'}`);
+    return body;
+};
+
+const sendWithBrevo = async ({ to, subject, html }) => {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+            'api-key': process.env.BREVO_API_KEY,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+        },
+        body: JSON.stringify({
+            sender: { name: process.env.EMAIL_FROM_NAME || 'RentoQuick', email: buildFromEmail() },
+            to: [{ email: to }],
+            subject,
+            htmlContent: html,
+        }),
+        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+    });
+    const body = await readResponseBody(res);
+    if (!res.ok) {
+        throw new Error(`Brevo responded ${res.status}: ${body?.message || body?.raw || 'unknown error'}`);
+    }
+    console.log(`Email sent to ${to} via Brevo - id: ${body?.messageId || 'n/a'}`);
+    return body;
+};
+
 const sendEmail = async ({ to, subject, html }) => {
+    const provider = getHttpProvider();
+    if (provider === 'resend') return sendWithResend({ to, subject, html });
+    if (provider === 'brevo') return sendWithBrevo({ to, subject, html });
+
     const transporter = createTransporter();
     const info = await transporter.sendMail({ from: buildFromAddress(), to, subject, html });
     console.log(`Email sent to ${to} - messageId: ${info.messageId}`);
@@ -111,8 +200,34 @@ const sendPasswordResetEmail = async (email, resetToken) => {
     }
 };
 
+/**
+ * Runs an email send with a hard response budget. The HTTP request returns
+ * quickly even when the provider is unreachable, and the underlying send keeps
+ * running in the background (its own timeout will end it).
+ */
+const sendWithBudget = async (sendFn, email, arg, budgetMs) => {
+    const budget = Number(budgetMs) || Number(process.env.EMAIL_RESPONSE_BUDGET_MS) || 8000;
+    let timer;
+    const timeout = new Promise((resolve) => {
+        timer = setTimeout(
+            () => resolve({ ok: false, error: `Email provider did not respond within ${budget}ms` }),
+            budget
+        );
+    });
+    try {
+        return await Promise.race([sendFn(email, arg), timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
 const verifyEmailConfig = async () => {
     try {
+        const provider = getHttpProvider();
+        if (provider) {
+            console.log(`Email delivery: ${provider === 'resend' ? 'Resend' : 'Brevo'} HTTP API (SMTP bypassed)`);
+            return;
+        }
         getSmtpCredentials();
         const transporter = createTransporter();
         await transporter.verify();
@@ -120,7 +235,15 @@ const verifyEmailConfig = async () => {
     } catch (err) {
         console.warn('SMTP connection failed:', err.message);
         console.warn('   Configure EMAIL_USER and EMAIL_PASS (or SMTP_USER and SMTP_PASS) in the backend environment. For Gmail, the password must be an App Password.');
+        console.warn('   NOTE: Render free web services block outbound SMTP (ports 25/465/587). Set RESEND_API_KEY or BREVO_API_KEY to send over HTTPS.');
     }
 };
 
-module.exports = { sendEmail, sendVerificationEmail, sendPasswordResetEmail, verifyEmailConfig };
+module.exports = {
+    sendEmail,
+    sendVerificationEmail,
+    sendPasswordResetEmail,
+    sendWithBudget,
+    getHttpProvider,
+    verifyEmailConfig,
+};

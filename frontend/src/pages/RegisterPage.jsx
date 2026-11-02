@@ -43,14 +43,18 @@ export default function RegisterPage() {
             return true;
         } catch (err) {
             if (err instanceof z.ZodError) {
+                // Zod v4 exposes `issues`; `.errors` was removed.
+                const issues = err.issues || err.errors || [];
                 const errs = {};
-                err.errors.forEach((e) => {
+                issues.forEach((e) => {
                     errs[e.path[0]] = e.message;
                 });
                 setErrors(errs);
                 // Show flash-like toast message for validation errors
-                const firstError = err.errors[0];
-                toast.error(`${firstError.path[0].charAt(0).toUpperCase() + firstError.path[0].slice(1)}: ${firstError.message}`);
+                const firstError = issues[0];
+                if (firstError) {
+                    toast.error(`${firstError.path[0].charAt(0).toUpperCase() + firstError.path[0].slice(1)}: ${firstError.message}`);
+                }
             }
             return false;
         }
@@ -78,7 +82,13 @@ export default function RegisterPage() {
             localStorage.removeItem('rq_referral_code');
             navigate('/verify-email', { state: { email, emailSent } });
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Registration failed');
+            const data = err.response?.data;
+            toast.error(data?.message || 'Registration failed');
+            // An account created by an earlier request that timed out before
+            // the OTP was delivered can be continued from the verify page.
+            if (data?.needsVerification) {
+                navigate('/verify-email', { state: { email: form.email, emailSent: false } });
+            }
         } finally {
             setLoading(false);
         }
