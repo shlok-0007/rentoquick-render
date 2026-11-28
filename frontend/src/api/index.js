@@ -33,7 +33,8 @@ api.interceptors.response.use(
 
 // ──── Auth ────────────────────────────────────────────
 export const authAPI = {
-    register: (data) => api.post('/auth/register', data),
+    // Render can take about a minute to wake after being idle.
+    register: (data) => api.post('/auth/register', data, { timeout: 90000 }),
     login: (data) => api.post('/auth/login', data),
     googleLogin: (credential) => api.post('/auth/google', { credential }),
     verifyEmail: (data) => api.post('/auth/verify-email', data),

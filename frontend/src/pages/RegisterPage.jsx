@@ -82,12 +82,16 @@ export default function RegisterPage() {
             localStorage.removeItem('rq_referral_code');
             navigate('/verify-email', { state: { email, emailSent } });
         } catch (err) {
-            const data = err.response?.data;
-            toast.error(data?.message || 'Registration failed');
-            // An account created by an earlier request that timed out before
-            // the OTP was delivered can be continued from the verify page.
+            const { data, status } = err.response || {};
             if (data?.needsVerification) {
+                toast.error(data.message);
                 navigate('/verify-email', { state: { email: form.email, emailSent: false } });
+            } else if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
+                toast.error('The server took too long to respond. Try registering again with the same email to continue.');
+            } else if (!err.response || [502, 503, 504].includes(status)) {
+                toast.error('The registration server is temporarily unavailable. Please try again in a moment.');
+            } else {
+                toast.error(data?.message || 'Could not complete registration. Please try again.');
             }
         } finally {
             setLoading(false);
