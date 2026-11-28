@@ -14,12 +14,15 @@ const nodemailer = require('nodemailer');
 // paid Render instances, protected by short timeouts.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const HTTP_TIMEOUT_MS = Number(process.env.EMAIL_HTTP_TIMEOUT_MS) || 10000;
+const HTTP_TIMEOUT_MS = Number(process.env.EMAIL_HTTP_TIMEOUT_MS) || 7000;
 const SMTP_CONNECTION_TIMEOUT_MS = Number(process.env.EMAIL_SMTP_CONNECTION_TIMEOUT_MS) || 10000;
 
+const readSetting = (key) =>
+    (process.env[key] || '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+
 const getHttpProvider = () => {
-    if (process.env.RESEND_API_KEY) return 'resend';
-    if (process.env.BREVO_API_KEY) return 'brevo';
+    if (readSetting('RESEND_API_KEY')) return 'resend';
+    if (readSetting('BREVO_API_KEY')) return 'brevo';
     return null;
 };
 
@@ -72,8 +75,19 @@ const buildFromAddress = () => {
     return `"${name}" <${email}>`;
 };
 
-const buildFromEmail = () =>
-    process.env.EMAIL_FROM_ADDRESS || process.env.SMTP_USER || process.env.EMAIL_USER || 'noreply@rentoquick.com';
+const getHttpSender = (provider) => {
+    const from = readSetting('EMAIL_FROM');
+    const address = readSetting('EMAIL_FROM_ADDRESS');
+    const sender = provider === 'resend'
+        ? from || address
+        : address || from.match(/<([^<>]+)>$/)?.[1]?.trim() || from;
+
+    if (!sender || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(sender.match(/<([^<>]+)>$/)?.[1] || sender)) {
+        const setting = provider === 'resend' ? 'EMAIL_FROM' : 'EMAIL_FROM_ADDRESS';
+        throw new Error(`Set ${setting} to a valid sender verified by ${provider === 'resend' ? 'Resend' : 'Brevo'}.`);
+    }
+    return sender;
+};
 
 const readResponseBody = async (res) => {
     const text = await res.text();
@@ -85,11 +99,11 @@ const readResponseBody = async (res) => {
 };
 
 const sendWithResend = async ({ to, subject, html }) => {
-    const from = process.env.EMAIL_FROM || `RentoQuick <${buildFromEmail()}>`;
+    const from = getHttpSender('resend');
     const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
-            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            Authorization: `Bearer ${readSetting('RESEND_API_KEY')}`,
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({ from, to: [to], subject, html }),
@@ -104,15 +118,16 @@ const sendWithResend = async ({ to, subject, html }) => {
 };
 
 const sendWithBrevo = async ({ to, subject, html }) => {
+    const sender = { name: process.env.EMAIL_FROM_NAME || 'RentoQuick', email: getHttpSender('brevo') };
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
-            'api-key': process.env.BREVO_API_KEY,
+            'api-key': readSetting('BREVO_API_KEY'),
             'Content-Type': 'application/json',
             Accept: 'application/json',
         },
         body: JSON.stringify({
-            sender: { name: process.env.EMAIL_FROM_NAME || 'RentoQuick', email: buildFromEmail() },
+            sender,
             to: [{ email: to }],
             subject,
             htmlContent: html,
@@ -225,6 +240,15 @@ const verifyEmailConfig = async () => {
     try {
         const provider = getHttpProvider();
         if (provider) {
+            try {
+                getHttpSender(provider);
+            } catch (err) {
+                console.warn(`[EMAIL] ${err.message}`);
+                return;
+            }
+            if (readSetting('RESEND_API_KEY') && readSetting('BREVO_API_KEY')) {
+                console.warn('[EMAIL] Both email API keys are set. Resend is active. Remove RESEND_API_KEY to use Brevo.');
+            }
             console.log(`Email delivery: ${provider === 'resend' ? 'Resend' : 'Brevo'} HTTP API (SMTP bypassed)`);
             return;
         }
