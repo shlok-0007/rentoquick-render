@@ -109,12 +109,6 @@ userSchema.index({ referralCode: 1 }, { name: 'idx_referral_code' });
 // Find users by role (admin list)
 userSchema.index({ role: 1, createdAt: -1 }, { name: 'idx_role_created' });
 
-// Email verification queries
-userSchema.index(
-    { emailVerificationExpires: 1 },
-    { name: 'idx_email_verify_expires', expireAfterSeconds: 0 }
-);
-
 // Encrypt password using bcrypt
 userSchema.pre('save', async function () {
     // Auto-generate referral code

@@ -42,7 +42,6 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ── Connect to Database ─────────────────────────────────────────────────────
-connectDB();
 
 const server = http.createServer(app);
 initSocket(server);
@@ -189,7 +188,7 @@ app.use(errorHandler);
 // ── Start server ──────────────────────────────────────────
 const { verifyEmailConfig } = require('./utils/emailService');
 
-server.listen(PORT, '0.0.0.0', async () => {
+const startServer = () => server.listen(PORT, '0.0.0.0', async () => {
     console.log(`\n🚀 RentoQuick API running on http://localhost:${PORT}`);
     console.log(`💾 Storage: MongoDB`);
     console.log(`🗜️  Compression: enabled (level 6, threshold 1KB)`);
@@ -203,6 +202,7 @@ server.listen(PORT, '0.0.0.0', async () => {
 
     await verifyEmailConfig();
 });
+connectDB().then(startServer);
 
 // ── Graceful shutdown ──
 const gracefulShutdown = async (signal) => {

@@ -40,7 +40,7 @@ exports.register = async (req, res, next) => {
         }
 
         // Generate OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = crypto.randomInt(100000, 1000000).toString();
         userData.emailVerificationOTP = otp;
         userData.emailVerificationExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
 
@@ -284,11 +284,11 @@ exports.verifyEmail = async (req, res, next) => {
             return res.status(400).json({ success: false, message: 'Email already verified' });
         }
 
-        if (user.emailVerificationOTP !== otp) {
+        if (typeof otp !== 'string' || !user.emailVerificationOTP || user.emailVerificationOTP !== otp) {
             return res.status(400).json({ success: false, message: 'Invalid OTP' });
         }
 
-        if (user.emailVerificationExpires < Date.now()) {
+        if (!user.emailVerificationExpires || user.emailVerificationExpires <= Date.now()) {
             return res.status(400).json({ success: false, message: 'OTP expired' });
         }
 
@@ -312,13 +312,21 @@ exports.verifyEmail = async (req, res, next) => {
 exports.resendOTP = async (req, res, next) => {
     try {
         const { email } = req.body;
-        const user = await User.findOne({ email: email.toLowerCase() });
-        if (!user) return res.status(404).json({ success: false, message: 'User not found' });
-
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        user.emailVerificationOTP = otp;
-        user.emailVerificationExpires = new Date(Date.now() + 10 * 60 * 1000);
-        await user.save();
+        const otp = crypto.randomInt(100000, 1000000).toString();
+        const emailAddress = email.toLowerCase();
+        const user = await User.findOneAndUpdate(
+            { email: emailAddress, isEmailVerified: { $ne: true } },
+            { $set: {
+                emailVerificationOTP: otp,
+                emailVerificationExpires: new Date(Date.now() + 10 * 60 * 1000),
+            } },
+        );
+        if (!user) {
+            if (await User.exists({ email: emailAddress })) {
+                return res.status(400).json({ success: false, message: 'Email already verified' });
+            }
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
 
         const emailResult = await sendWithBudget(sendVerificationEmail, user.email, otp, EMAIL_RESPONSE_BUDGET_MS);
         if (!emailResult.ok) {
