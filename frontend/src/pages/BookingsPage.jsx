@@ -15,21 +15,27 @@ export default function BookingsPage() {
     const [statusFilter, setStatusFilter] = useState('all');
     const [myBookings, setMyBookings] = useState([]);
     const [receivedBookings, setReceivedBookings] = useState([]);
+    const [page, setPage] = useState(1);
+    const [hasNext, setHasNext] = useState(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         setLoading(true);
-        const params = statusFilter !== 'all' ? { status: statusFilter } : {};
+        const params = { page, ...(statusFilter !== 'all' && { status: statusFilter }) };
         const fetcher = tab === 'my' ? bookingsAPI.getMy(params) : bookingsAPI.getReceived(params);
+        let current = true;
         fetcher
             .then(res => {
+                if (!current) return;
+                setHasNext(res.data.pagination?.hasNext || false);
                 const bookings = res.data.bookings || [];
                 if (tab === 'my') setMyBookings(bookings);
                 else setReceivedBookings(bookings);
             })
             .catch(() => toast.error('Failed to load bookings'))
-            .finally(() => setLoading(false));
-    }, [tab, statusFilter]);
+            .finally(() => { if (current) setLoading(false); });
+        return () => { current = false; };
+    }, [tab, statusFilter, page]);
 
     const handleStatusUpdate = (id, newStatus) => {
         const setter = tab === 'my' ? setMyBookings : setReceivedBookings;
@@ -53,7 +59,7 @@ export default function BookingsPage() {
                     {['my', 'received'].map((t) => (
                         <button
                             key={t}
-                            onClick={() => { setTab(t); setStatusFilter('all'); }}
+                            onClick={() => { setTab(t); setStatusFilter('all'); setPage(1); }}
                             className={`px-5 py-2 rounded-lg text-sm font-bold transition-all ${tab === t ? 'bg-primary-500 text-white shadow-md shadow-primary-500/20' : 'text-surface-700 hover:text-primary-500'}`}
                         >
                             {t === 'my' ? '📦 My Rentals' : '🏠 Received'}
@@ -66,7 +72,7 @@ export default function BookingsPage() {
                     {STATUS_TABS.map(s => (
                         <button
                             key={s}
-                            onClick={() => setStatusFilter(s)}
+                            onClick={() => { setStatusFilter(s); setPage(1); }}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all border-2 ${statusFilter === s ? 'bg-primary-500/10 text-primary-900 border-primary-500/20 shadow-sm' : 'glass text-surface-700 border-white/50 hover:bg-white/60'
                                 }`}
                         >
@@ -95,7 +101,7 @@ export default function BookingsPage() {
                     <div className="space-y-4">
                         {bookings.map(b => (
                             <BookingCard key={b._id} booking={b} onStatusUpdate={handleStatusUpdate} isOwner={tab === 'received'} onUpdate={() => {
-                                const params = statusFilter !== 'all' ? { status: statusFilter } : {};
+                                const params = { page, ...(statusFilter !== 'all' && { status: statusFilter }) };
                                 const fetcher = tab === 'my' ? bookingsAPI.getMy(params) : bookingsAPI.getReceived(params);
                                 fetcher.then(res => {
                                     const bks = res.data.bookings || [];
@@ -105,6 +111,13 @@ export default function BookingsPage() {
                             }} />
                         ))}
                     </div>
+                )}
+                {(page > 1 || hasNext) && (
+                    <nav aria-label="Booking pages" className="flex justify-center gap-4 mt-6">
+                        <button disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+                        <span>Page {page}</span>
+                        <button disabled={loading || !hasNext} onClick={() => setPage(page + 1)}>Next</button>
+                    </nav>
                 )}
             </div>
         </div>

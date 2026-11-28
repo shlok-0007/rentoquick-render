@@ -125,6 +125,8 @@ app.use(compression({
 }));
 
 // ── Body parser ───────────────────────────────────────────────────────────
+app.post('/api/payments/webhook', express.raw({ type: 'application/json', limit: '256kb' }),
+    require('./controllers/razorpayController').handleWebhook);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -198,7 +200,7 @@ const startServer = () => server.listen(PORT, '0.0.0.0', async () => {
     console.log(`\n🚀 RentoQuick API running on http://localhost:${PORT}`);
     console.log(`💾 Storage: MongoDB`);
     console.log(`🗜️  Compression: enabled (level 6, threshold 1KB)`);
-    console.log(`🔗 Redis: ${process.env.REDIS_URL || 'not configured (fallback to memory cache)'}`);
+    console.log(`🔗 Redis: ${process.env.REDIS_URL ? 'configured' : 'not configured (fallback to memory cache)'}`);
 
     // Initialise AI service (connects Redis for L2 cache)
     initAiService();

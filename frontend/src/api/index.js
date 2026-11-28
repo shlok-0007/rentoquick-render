@@ -73,6 +73,13 @@ export const listingsAPI = {
 
 // ──── Bookings ────────────────────────────────────────
 export const bookingsAPI = {
+    quoteExtension: (id, endDate) => api.post(`/bookings/${id}/extensions`, { endDate, quoteOnly: true }),
+    requestExtension: (id, endDate, quotedAmount) => api.post(`/bookings/${id}/extensions`, { endDate, quotedAmount }),
+    watchAvailability: (data) => api.post('/bookings/availability-alert', data),
+    addConditionReport: (id, data) => api.post(`/bookings/${id}/condition`, data, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+    acknowledgeCondition: (id, reportId) => api.post(`/bookings/${id}/condition/${reportId}/acknowledge`),
     create: (data) => api.post('/bookings', data),
     getMy: (params) => api.get('/bookings/my', { params }),
     getReceived: (params) => api.get('/bookings/received', { params }),
@@ -135,7 +142,7 @@ export const paymentsAPI = {
 export const adminAPI = {
     getStats: () => api.get('/admin/stats'),
     getUsers: () => api.get('/admin/users'),
-    getListings: () => api.get('/admin/listings'),
+    getListings: (params) => api.get('/admin/listings', { params }),
     approveListing: (id) => api.patch(`/admin/listings/${id}/approve`),
     deleteListing: (id) => api.delete(`/admin/listings/${id}`),
     suspendUser: (id) => api.patch(`/admin/users/${id}/suspend`),
@@ -145,6 +152,7 @@ export const adminAPI = {
 };
 
 export const analyticsAPI = {
+    getOwnerStatement: (month) => api.get('/analytics/owner/statement', { params: { month }, responseType: 'blob' }),
     getOwner: () => api.get('/analytics/owner')
 };
 

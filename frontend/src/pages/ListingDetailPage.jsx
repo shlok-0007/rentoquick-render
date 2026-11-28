@@ -202,8 +202,11 @@ export default function ListingDetailPage() {
         ? Math.max(0, differenceInCalendarDays(new Date(endDate), new Date(startDate)))
         : 0;
 
-    const subtotal = totalDays * (listing?.pricePerDay || 0);
-    const platformFee = Math.round(subtotal * 0.1 * 100) / 100;
+    const dailyRate = totalDays >= 30 && listing?.pricePerMonth
+        ? listing.pricePerMonth / 30
+        : totalDays >= 7 && listing?.pricePerWeek ? listing.pricePerWeek / 7 : listing?.pricePerDay || 0;
+    const subtotal = Math.round(totalDays * dailyRate);
+    const platformFee = Math.round(subtotal * 0.1);
     const totalBeforeCoupon = subtotal + (listing?.securityDeposit || 0) + platformFee;
     const finalTotal = totalBeforeCoupon - discountAmt;
 
@@ -222,6 +225,22 @@ export default function ListingDetailPage() {
         }
     };
 
+    const changeRentalDate = (setter, value) => {
+        setter(value);
+        setAppliedCoupon(null);
+        setDiscountAmt(0);
+    };
+
+    const watchDates = async () => {
+        if (!isAuthenticated) { navigate('/login'); return; }
+        try {
+            await bookingsAPI.watchAvailability({ listingId: listing._id, startDate, endDate });
+            toast.success('Availability alert saved');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Could not save availability alert');
+        }
+    };
+
     const handleBook = async () => {
         if (!isAuthenticated) { navigate('/login'); return; }
         if (!startDate || !endDate) { toast.error('Please select rental dates'); return; }
@@ -236,7 +255,13 @@ export default function ListingDetailPage() {
 
             // ── Step 1: create the booking (status 'pending', payment 'unpaid') ──
             setBookingPhase('Creating booking…');
+            const checkoutKey = JSON.stringify([user._id, listing._id, startDate, endDate, appliedCoupon?.code]);
+            const storageKey = 'rq_checkout_attempt';
+            const savedAttempt = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+            const attempt = savedAttempt?.key === checkoutKey ? savedAttempt : { key: checkoutKey, id: crypto.randomUUID() };
+            sessionStorage.setItem(storageKey, JSON.stringify(attempt));
             const bookingRes = await bookingsAPI.create({
+                requestId: attempt.id,
                 listingId: listing._id,
                 startDate,
                 endDate,
@@ -244,6 +269,7 @@ export default function ListingDetailPage() {
                 paymentMethod: 'online',
             });
             createdBookingId = bookingRes.data.booking._id;
+            sessionStorage.removeItem(storageKey);
 
             // ── Step 2: initiate Razorpay payment ──
             setBookingPhase('Opening payment…');
@@ -268,7 +294,7 @@ export default function ListingDetailPage() {
             navigate('/bookings');
             return paymentResult;
         } catch (err) {
-            const msg = err?.message || err?.response?.data?.message || 'Booking failed';
+            const msg = err?.response?.data?.message || err?.message || 'Booking failed';
             // Distinguish "user dismissed the payment modal" (informational)
             // from actual errors (which need a red toast).
             if (/cancelled|pay later/i.test(msg)) {
@@ -668,7 +694,7 @@ export default function ListingDetailPage() {
                                                 type="date"
                                                 value={startDate}
                                                 min={format(new Date(), 'yyyy-MM-dd')}
-                                                onChange={(e) => setStartDate(e.target.value)}
+                                                onChange={(e) => changeRentalDate(setStartDate, e.target.value)}
                                                 className="w-full bg-surface-50 border border-surface-200 rounded-2xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
                                             />
                                         </div>
@@ -678,7 +704,7 @@ export default function ListingDetailPage() {
                                                 type="date"
                                                 value={endDate}
                                                 min={startDate || format(new Date(), 'yyyy-MM-dd')}
-                                                onChange={(e) => setEndDate(e.target.value)}
+                                                onChange={(e) => changeRentalDate(setEndDate, e.target.value)}
                                                 className="w-full bg-surface-50 border border-surface-200 rounded-2xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
                                             />
                                         </div>
@@ -702,7 +728,7 @@ export default function ListingDetailPage() {
                                             {!appliedCoupon ? (
                                                 <button
                                                     onClick={handleApplyCoupon}
-                                                    disabled={validatingCoupon || !couponCode}
+                                                    disabled={validatingCoupon || !couponCode || !subtotal}
                                                     className="bg-primary-600 text-white px-4 rounded-xl text-[10px] font-black uppercase hover:bg-primary-700 disabled:opacity-50 transition-colors"
                                                 >
                                                     {validatingCoupon ? '...' : 'Apply'}
@@ -735,6 +761,9 @@ export default function ListingDetailPage() {
                                                 <span>₹{finalTotal.toLocaleString()}</span>
                                             </div>
                                         </div>
+                                    )}
+                                    {startDate && endDate && (
+                                        <button type="button" onClick={watchDates} className="block mx-auto mb-3 text-sm underline">Notify me when these dates become available</button>
                                     )}
 
                                     <button

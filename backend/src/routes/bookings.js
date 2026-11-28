@@ -2,17 +2,25 @@ const express = require('express');
 const router = express.Router();
 const {
     createBooking, getMyBookings, getReceivedBookings, updateBookingStatus,
-    addReview, getListingReviews, getListingBookedDates
+    addReview, getListingReviews, getListingBookedDates, watchAvailability,
+    checkConditionAccess, addConditionReport, acknowledgeConditionReport, requestExtension
 } = require('../controllers/bookingController');
 const { protect } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { createBookingSchema } = require('../utils/validation');
+const { upload } = require('../utils/cloudinary');
 
 router.use(protect);
 
-router.post('/', createBooking);
+router.post('/', validate(createBookingSchema), createBooking);
+router.post('/availability-alert', validate(createBookingSchema), watchAvailability);
 router.get('/my', getMyBookings);
 router.get('/received', getReceivedBookings);
 router.get('/listing/:listingId/dates', getListingBookedDates);
 router.put('/:id/status', updateBookingStatus);
+router.post('/:id/extensions', requestExtension);
+router.post('/:id/condition', checkConditionAccess, upload.array('images', 3), addConditionReport);
+router.post('/:id/condition/:reportId/acknowledge', checkConditionAccess, acknowledgeConditionReport);
 router.post('/:id/review', addReview);
 router.get('/listing/:listingId', getListingReviews);
 

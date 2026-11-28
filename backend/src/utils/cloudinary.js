@@ -63,6 +63,13 @@ if (isCloudinaryConfigured) {
     });
 
     console.log('☁️  Cloudinary storage initialized');
+} else if (process.env.NODE_ENV === 'production') {
+    const unavailable = (_req, _file, cb) => cb(Object.assign(
+        new Error('Image uploads are temporarily unavailable. Please try again later.'),
+        { statusCode: 503 },
+    ));
+    storage = { _handleFile: unavailable, _removeFile: (_req, _file, cb) => cb(null) };
+    avatarStorage = storage;
 } else {
     // Fallback to local storage
     const uploadDir = path.join(__dirname, '../../public/uploads/listings');

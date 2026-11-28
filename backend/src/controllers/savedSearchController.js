@@ -1,25 +1,7 @@
 const SavedSearch = require('../models/SavedSearch');
 const { MAX_SAVED_SEARCHES_PER_USER } = require('../config/constants');
 
-const ALLOWED_CATEGORIES = [
-    'Electronics & Gadgets','Laptops & Computers','Mobile Phones & Tablets',
-    'Cameras & Photography','Audio & Music Systems','Gaming Consoles & Accessories',
-    'Vehicles - Cars','Vehicles - Bikes & Scooters','Vehicles - Cycles',
-    'Furniture - Sofas & Seating','Furniture - Beds & Mattresses','Furniture - Tables & Desks',
-    'Furniture - Storage & Shelves','Kitchen Appliances','Home Appliances',
-    'Tools & Equipment','Power Tools','Sports & Fitness Equipment',
-    'Outdoor & Camping Gear','Party & Event Supplies','Musical Instruments',
-    'Books & Textbooks','Clothing & Fashion - Men','Clothing & Fashion - Women',
-    'Clothing & Fashion - Kids','Jewelry & Accessories','Bags & Luggage',
-    'Footwear','Toys & Games','Baby & Kids Equipment','Wedding & Ceremony Items',
-    'Travel & Camping Gear','DJ & Sound Equipment','Projectors & Screens',
-    'Drones & Accessories','Medical & Health Equipment','Garden & Outdoor Tools',
-    'Art & Craft Supplies','Office & Stationery','Beauty & Grooming Equipment',
-    'Pet Supplies & Accessories','Fishing & Boating Gear','Winter & Snow Gear',
-    'Renovation & Construction Tools','Cleaning Equipment','Tailoring & Sewing Machines',
-    'Printing & Scanning Equipment','Networking & IT Equipment',
-    'Film & Photography Lighting','Other'
-];
+const ALLOWED_CATEGORIES = require('../../../frontend/src/data/categories.json').map(category => category.name);
 
 exports.saveSearch = async (req, res, next) => {
     try {

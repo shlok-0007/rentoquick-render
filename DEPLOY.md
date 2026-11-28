@@ -122,6 +122,20 @@ production; setting it points the app at a different host.
   `connect-src` for websockets, so socket.io notifications need it.
 - Verify: `curl https://<service>.onrender.com/api/health`.
 
+## Checkout and release verification
+
+Checkout and rental extensions use MongoDB transactions. Use MongoDB Atlas or a
+replica set for these flows. The local Docker Compose configuration initializes
+a single-member development replica set. The regression suite uses a disposable
+database when `TEST_MONGO_URI` points at a test replica set.
+
+For automatic payment reconciliation, configure Razorpay to send
+`payment.captured` to `https://<service>.onrender.com/api/payments/webhook`.
+Set the same webhook secret as `RAZORPAY_WEBHOOK_SECRET` on Render. In staging,
+close a checkout tab after completing a test payment and confirm that its
+booking updates. Also request a verification code and open a password-reset
+link from another device before releasing the account changes.
+
 ## Free-tier caveats
 
 - The service **sleeps after 15 minutes idle**; the next request takes ~50s to

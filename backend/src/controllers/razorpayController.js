@@ -1,11 +1,14 @@
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const Booking = require('../models/Booking');
+const Listing = require('../models/Listing');
+const mongoose = require('mongoose');
 
 // Lazily initialise the Razorpay client so the server can boot even if the
 // env vars aren't set yet (e.g. in CI). The actual endpoints will return a
 // clean 500 if invoked without credentials.
 let razorpayClient = null;
+const closedStatuses = ['cancelled', 'declined', 'rejected', 'completed', 'disputed'];
 function getRazorpay() {
     if (razorpayClient) return razorpayClient;
     if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
@@ -16,6 +19,54 @@ function getRazorpay() {
         key_secret: process.env.RAZORPAY_KEY_SECRET,
     });
     return razorpayClient;
+}
+
+async function reconcilePayment(booking, paymentId) {
+    const orderId = booking.paymentDetails.orderId;
+    const { items } = await getRazorpay().orders.fetchPayments(orderId);
+    const payment = items.find(item => item.status === 'captured'
+        && item.order_id === orderId && item.currency === 'INR'
+            && item.amount === (booking.paymentDetails.amount ?? Math.round(booking.pricing?.totalAmount * 100))
+            && (!paymentId || paymentId === item.id));
+    if (!payment) return null;
+    const details = {
+        paymentStatus: 'paid', transactionId: payment.id,
+        'paymentDetails.paymentId': payment.id,
+        'paymentDetails.method': payment.method,
+        'paymentDetails.verifiedAt': new Date(),
+    };
+    const query = { _id: booking._id, paymentStatus: 'unpaid', 'paymentDetails.orderId': orderId };
+    const timeline = { status: 'paid', note: 'Captured payment verified with Razorpay' };
+    if (booking.extensionOf) {
+        return mongoose.connection.transaction(async session => {
+            await Listing.updateOne({ _id: booking.listing }, { $inc: { reservationVersion: 1 } }, { session, timestamps: false });
+            const extension = await Booking.findOne(query).session(session);
+            if (!extension) return Booking.findOne({ _id: booking._id, paymentStatus: 'paid', transactionId: payment.id }).session(session);
+            let applied = false;
+            if (extension.status === 'approved') {
+                const parent = await Booking.findOne({
+                    _id: extension.extensionOf, status: 'active', endDate: extension.startDate,
+                }).session(session);
+                if (parent) {
+                    parent.endDate = extension.endDate;
+                    parent.timeline.push({ status: 'extension_paid', note: 'Paid extension added to return date.' });
+                    await parent.save({ session });
+                    applied = true;
+                }
+            }
+            return Booking.findOneAndUpdate(query, {
+                $set: { ...details, status: applied ? 'extension_paid' : 'disputed' },
+                $push: { timeline: applied ? timeline : { status: 'disputed', note: 'Extension payment captured after rental changed. Review required.' } },
+            }, { session, new: true });
+        });
+    }
+    const confirmed = await Booking.findOneAndUpdate(
+        { ...query, status: { $in: ['pending', 'approved'] } },
+        { $set: { ...details, status: 'confirmed' }, $push: { timeline } }, { new: true },
+    );
+    if (confirmed) return confirmed;
+    return await Booking.findOneAndUpdate(query, { $set: details, $push: { timeline } }, { new: true })
+        || await Booking.findOne({ _id: booking._id, paymentStatus: 'paid', transactionId: payment.id });
 }
 
 /**
@@ -50,13 +101,16 @@ exports.createOrder = async (req, res, next) => {
             return res.status(403).json({ success: false, message: 'Not authorized to pay for this booking' });
         }
 
+        if (closedStatuses.includes(booking.status)) {
+            return res.status(409).json({ success: false, message: 'This booking is closed for payment' });
+        }
+        if (booking.extensionOf && !['approved', 'extension_paid'].includes(booking.status)) {
+            return res.status(409).json({ success: false, message: 'The owner must approve the extension before payment' });
+        }
+
         // Idempotency — refuse to create a new order if already paid
         if (booking.paymentStatus === 'paid') {
-            return res.status(400).json({
-                success: false,
-                message: 'This booking has already been paid.',
-                paymentStatus: 'paid',
-            });
+            return res.json({ success: true, booking, paymentStatus: 'paid' });
         }
 
         // ── Server-side amount calculation ──
@@ -69,58 +123,51 @@ exports.createOrder = async (req, res, next) => {
         // Razorpay requires amount in paise as an integer
         const amountInPaise = Math.round(amountInRupees * 100);
 
-        // If we already created an order for this booking and it hasn't been
-        // paid yet, return the existing order id (idempotent behaviour so the
-        // user can retry after a failed checkout without generating duplicates).
-        if (booking.paymentDetails?.orderId) {
-            try {
-                const existing = await getRazorpay().orders.fetch(booking.paymentDetails.orderId);
-                // Only reuse if the order is still in 'created' or 'attempted' state
-                if (existing && ['created', 'attempted'].includes(existing.status)) {
-                    return res.status(200).json({
-                        success: true,
-                        order: existing,
-                        // Echo back the public key + amount so the frontend
-                        // has everything it needs to open the checkout modal.
-                        key_id: process.env.RAZORPAY_KEY_ID,
-                        amount: amountInPaise,
-                        currency: 'INR',
-                    });
+        const receipt = 'rcpt_' + booking._id;
+        let order;
+        try {
+            const orders = getRazorpay().orders;
+            if (booking.paymentDetails?.orderId) {
+                order = await orders.fetch(booking.paymentDetails.orderId);
+            } else {
+                const recent = await orders.all({ receipt });
+                order = recent.items.find(item => item.receipt === receipt);
+                if (!order) {
+                    try {
+                        order = await orders.create({ amount: amountInPaise, currency: 'INR', receipt });
+                    } catch (err) {
+                        // An earlier or competing call may have created the unique receipt.
+                        const recovered = await orders.all({ receipt });
+                        order = recovered.items.find(item => item.receipt === receipt);
+                        if (!order) throw err;
+                    }
                 }
-            } catch (_err) {
-                // If fetching the old order fails (e.g. it was cancelled),
-                // fall through and create a new one.
+                const stored = await Booking.findOneAndUpdate({
+                    _id: booking._id, paymentStatus: 'unpaid',
+                    'paymentDetails.orderId': null, status: { $nin: closedStatuses },
+                }, { $set: { 'paymentDetails.orderId': order.id, 'paymentDetails.amount': order.amount, 'paymentDetails.currency': order.currency } });
+                if (!stored) {
+                    const current = await Booking.findById(booking._id);
+                    if (current?.paymentStatus === 'paid') return res.json({ success: true, booking: current, paymentStatus: 'paid' });
+                    if (current?.paymentDetails?.orderId !== order.id || closedStatuses.includes(current?.status)) {
+                        return res.status(409).json({ success: false, message: 'Booking changed. Refresh before paying.' });
+                    }
+                }
+                booking.paymentDetails.orderId = order.id;
+                booking.paymentDetails.amount = order.amount;
             }
+        } catch (error) {
+            console.error('[Payments] Could not obtain order:', error.statusCode || error.name);
+            return res.status(503).json({ success: false, message: 'Payment is temporarily unavailable. Retry from your booking.' });
         }
-
-        const options = {
-            amount: amountInPaise,
-            currency: 'INR',
-            receipt: `rcpt_${String(bookingId).substring(0, 24)}`,
-            notes: {
-                bookingId: String(booking._id),
-                renterId: String(booking.renter),
-                listingId: String(booking.listing),
-            },
-        };
-
-        const order = await getRazorpay().orders.create(options);
-
-        // Persist the order id so the verify step can ensure this order
-        // actually belongs to this booking (prevents order-id swapping).
-        booking.paymentDetails = {
-            ...(booking.paymentDetails?.toObject?.() || booking.paymentDetails || {}),
-            orderId: order.id,
-            amount: amountInPaise,
-            currency: 'INR',
-            method: null,
-            paymentId: null,
-            signature: null,
-            verifiedAt: null,
-        };
-        booking.paymentStatus = 'unpaid'; // explicit
-        await booking.save();
-
+        if (order.amount !== amountInPaise || order.currency !== 'INR') {
+            return res.status(409).json({ success: false, message: 'Payment order amount does not match this booking' });
+        }
+        if (order.status === 'paid') {
+            const paid = await reconcilePayment(booking);
+            if (paid) return res.json({ success: true, booking: paid, paymentStatus: 'paid' });
+            return res.status(409).json({ success: false, message: 'Payment is awaiting reconciliation. Check again shortly.' });
+        }
         res.status(200).json({
             success: true,
             order,
@@ -212,34 +259,14 @@ exports.verifyPayment = async (req, res, next) => {
                 timestamp: new Date(),
                 note: 'Razorpay signature verification failed.',
             });
-            await booking.save();
+            await Booking.updateOne({ _id: booking._id, paymentStatus: 'unpaid' }, {
+                $push: { timeline: booking.timeline.at(-1).toObject() },
+            });
             return res.status(400).json({ success: false, message: 'Invalid signature — payment verification failed' });
         }
 
-        // ── Success: mark booking as paid + confirmed ──
-        booking.paymentStatus = 'paid';
-        booking.transactionId = razorpay_payment_id;
-        booking.paymentDetails = {
-            ...(booking.paymentDetails?.toObject?.() || booking.paymentDetails || {}),
-            paymentId: razorpay_payment_id,
-            signature: razorpay_signature,
-            verifiedAt: new Date(),
-        };
-
-        // Bump the booking status to 'confirmed' as requested — but only if
-        // the owner hasn't already moved it forward to active/completed.
-        const forwardStatuses = ['active', 'completed', 'disputed', 'cancelled'];
-        if (!forwardStatuses.includes(booking.status)) {
-            booking.status = 'confirmed';
-        }
-
-        booking.timeline.push({
-            status: 'paid',
-            timestamp: new Date(),
-            note: `Payment of ₹${(booking.paymentDetails.amount || 0) / 100} verified. Razorpay payment id: ${razorpay_payment_id}`,
-        });
-
-        await booking.save();
+        const paid = await reconcilePayment(booking, razorpay_payment_id);
+        if (!paid) return res.status(409).json({ success: false, message: 'Payment is awaiting capture. Check again shortly.' });
 
         const populated = await Booking.findById(booking._id)
             .populate('listing', 'title slug images')
@@ -270,7 +297,7 @@ exports.getPaymentStatus = async (req, res, next) => {
         const { bookingId } = req.body;
         if (!bookingId) return res.status(400).json({ success: false, message: 'bookingId is required' });
 
-        const booking = await Booking.findById(bookingId).select('paymentStatus paymentDetails status renter owner');
+        const booking = await Booking.findById(bookingId).select('paymentStatus paymentDetails status renter owner listing extensionOf pricing');
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
 
         if (booking.renter.toString() !== req.user._id.toString() &&
@@ -278,15 +305,38 @@ exports.getPaymentStatus = async (req, res, next) => {
             return res.status(403).json({ success: false, message: 'Not authorized' });
         }
 
+        const current = booking.paymentStatus === 'unpaid' && booking.paymentDetails?.orderId
+            ? await reconcilePayment(booking) || booking : booking;
         res.json({
             success: true,
-            paymentStatus: booking.paymentStatus,
-            bookingStatus: booking.status,
+            paymentStatus: current.paymentStatus,
+            bookingStatus: current.status,
             orderId: booking.paymentDetails?.orderId || null,
-            paymentId: booking.paymentDetails?.paymentId || null,
-            verifiedAt: booking.paymentDetails?.verifiedAt || null,
+            paymentId: current.paymentDetails?.paymentId || null,
+            verifiedAt: current.paymentDetails?.verifiedAt || null,
         });
     } catch (err) {
         next(err);
     }
+};
+
+exports.handleWebhook = async (req, res, next) => {
+    try {
+        const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+        if (!secret) return res.sendStatus(503);
+        if (!Buffer.isBuffer(req.body)) return res.sendStatus(400);
+        const signature = req.get('x-razorpay-signature') || '';
+        const expected = crypto.createHmac('sha256', secret).update(req.body).digest('hex');
+        if (signature.length !== expected.length || !/^[a-f0-9]+$/.test(signature)
+            || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return res.sendStatus(400);
+        const event = JSON.parse(req.body.toString('utf8'));
+        const payment = event.payload?.payment?.entity;
+        if (event.event === 'payment.captured' && payment?.order_id && payment?.id) {
+            const booking = await Booking.findOne({ 'paymentDetails.orderId': payment.order_id });
+            if (!booking || (booking.paymentStatus === 'unpaid' && !await reconcilePayment(booking, payment.id))) {
+                return res.sendStatus(503);
+            }
+        }
+        res.sendStatus(204);
+    } catch (error) { next(error); }
 };

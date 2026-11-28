@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 import { authAPI } from '../api';
 import toast from 'react-hot-toast';
 import { KeyRound, ArrowLeft, Send, Loader2 } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
+    const { t } = useLanguage();
     const [email, setEmail] = useState('');
     const [loading, setLoading] = useState(false);
     const [sent, setSent] = useState(false);
@@ -15,9 +17,9 @@ export default function ForgotPasswordPage() {
         try {
             await authAPI.forgotPassword(email);
             setSent(true);
-            toast.success('Reset link sent to your email');
-        } catch (err) {
-            toast.error('Something went wrong');
+            toast.success(t('accountRecovery.forgotSent'));
+        } catch {
+            toast.error(t('accountRecovery.forgotFailed'));
         } finally {
             setLoading(false);
         }
@@ -27,27 +29,27 @@ export default function ForgotPasswordPage() {
         <div className="min-h-screen bg-surface-50 flex items-center justify-center p-4">
             <div className="max-w-md w-full bg-white rounded-3xl shadow-xl p-8 border border-surface-100">
                 <Link to="/login" className="inline-flex items-center gap-2 text-surface-500 hover:text-primary-600 mb-6 transition-colors font-medium">
-                    <ArrowLeft className="w-4 h-4" /> Back to Login
+                    <ArrowLeft className="w-4 h-4" />{t('accountRecovery.back')}
                 </Link>
 
                 <div className="text-center mb-8">
                     <div className="w-16 h-16 bg-primary-50 text-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-primary-100">
                         <KeyRound className="w-8 h-8" />
                     </div>
-                    <h1 className="text-2xl font-bold text-surface-900 mb-2">Forgot Password?</h1>
+                    <h1 className="text-2xl font-bold text-surface-900 mb-2">{t('accountRecovery.forgotTitle')}</h1>
                     {!sent ? (
-                        <p className="text-surface-500">Enter your email and we'll send you a link to reset your password.</p>
+                        <p className="text-surface-500">{t('accountRecovery.forgotHint')}</p>
                     ) : (
-                        <p className="text-green-600 font-medium">Check your email for the reset link.</p>
+                        <p className="text-green-600 font-medium">{t('accountRecovery.forgotSent')}</p>
                     )}
                 </div>
 
                 {!sent ? (
                     <form onSubmit={handleSubmit} className="space-y-6">
                         <div>
-                            <label className="block text-sm font-semibold text-surface-700 mb-2">Email Address</label>
+                            <label htmlFor="recovery-email" className="block text-sm font-semibold text-surface-700 mb-2">{t('accountRecovery.email')}</label>
                             <input
-                                type="email"
+                                id="recovery-email" type="email" autoComplete="email"
                                 required
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
@@ -63,7 +65,7 @@ export default function ForgotPasswordPage() {
                         >
                             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : (
                                 <>
-                                    Send Reset Link <Send className="w-4 h-4" />
+                                    {t('accountRecovery.send')} <Send className="w-4 h-4" />
                                 </>
                             )}
                         </button>
@@ -74,7 +76,7 @@ export default function ForgotPasswordPage() {
                             onClick={() => setSent(false)}
                             className="text-primary-600 font-semibold hover:underline"
                         >
-                            Try another email
+                            {t('accountRecovery.another')}
                         </button>
                     </div>
                 )}

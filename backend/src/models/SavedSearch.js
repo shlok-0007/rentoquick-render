@@ -36,12 +36,22 @@ const savedSearchSchema = new mongoose.Schema({
         default: true,
     },
     lastNotified: Date,
+    availability: {
+        listing: { type: mongoose.Schema.Types.ObjectId, ref: 'Listing' },
+        startDate: Date,
+        endDate: Date,
+    },
 }, {
     timestamps: true,
 });
 
 // Indexing for performance
 savedSearchSchema.index({ user: 1, createdAt: -1 });
+savedSearchSchema.index({ 'availability.listing': 1, alertEnabled: 1 });
+savedSearchSchema.index({ user: 1, 'availability.listing': 1, 'availability.startDate': 1, 'availability.endDate': 1 }, {
+    unique: true,
+    partialFilterExpression: { 'availability.listing': { $type: 'objectId' } },
+});
 
 // Ensure strict mode is set
 savedSearchSchema.set('strict', true);

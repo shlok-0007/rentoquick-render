@@ -37,7 +37,7 @@ const bookingSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['pending', 'confirmed', 'approved', 'rejected', 'declined', 'cancelled', 'active', 'completed', 'disputed'],
+        enum: ['pending', 'confirmed', 'approved', 'rejected', 'declined', 'cancelled', 'active', 'completed', 'disputed', 'extension_requested', 'extension_paid'],
         default: 'pending',
     },
     paymentStatus: {
@@ -51,6 +51,15 @@ const bookingSchema = new mongoose.Schema({
         default: 'online',
     },
     transactionId: String,
+    requestId: String,
+    extensionOf: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', index: true },
+    conditionReports: [{
+        stage: { type: String, enum: ['pickup', 'return'], required: true },
+        submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        photos: [{ url: String }],
+        createdAt: { type: Date, default: Date.now },
+        acknowledgedAt: Date,
+    }],
     // ── Full Razorpay payment audit trail ──
     // orderId is set at order-creation time, the rest are filled in when
     // the verify endpoint confirms the signature.
@@ -128,6 +137,10 @@ bookingSchema.pre('validate', function (next) {
 // 4.1 — Performance indexes
 bookingSchema.index({ listing: 1, startDate: 1, endDate: 1 });
 bookingSchema.index({ renter: 1, createdAt: -1 });
+bookingSchema.index({ renter: 1, requestId: 1 }, {
+    unique: true,
+    partialFilterExpression: { requestId: { $type: 'string' } },
+});
 bookingSchema.index({ owner: 1, createdAt: -1 });
 bookingSchema.index({ owner: 1, paymentStatus: 1 });
 bookingSchema.index({ status: 1 });

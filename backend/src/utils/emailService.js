@@ -186,8 +186,12 @@ const sendVerificationEmail = async (email, otp) => {
 };
 
 const sendPasswordResetEmail = async (email, resetToken) => {
-    const resetUrl = `${process.env.CLIENT_URL || 'http://localhost:5173'}/reset-password/${resetToken}`;
     try {
+        const publicUrl = process.env.CLIENT_URL || process.env.FRONTEND_URL || process.env.RENDER_EXTERNAL_URL;
+        if (!publicUrl && process.env.NODE_ENV === 'production') {
+            throw new Error('Configure CLIENT_URL with the public application URL for password resets.');
+        }
+        const resetUrl = new URL(`/reset-password/${resetToken}`, publicUrl || 'http://localhost:5173').href;
         await sendEmail({
             to: email,
             subject: 'Reset Your RentoQuick Password',

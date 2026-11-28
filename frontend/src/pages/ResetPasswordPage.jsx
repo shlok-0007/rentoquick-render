@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 import { authAPI } from '../api';
 import toast from 'react-hot-toast';
 import { Lock, Save, Loader2 } from 'lucide-react';
 
 export default function ResetPasswordPage() {
+    const { t } = useLanguage();
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [loading, setLoading] = useState(false);
@@ -14,16 +16,16 @@ export default function ResetPasswordPage() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (password !== confirmPassword) return toast.error('Passwords do not match');
-        if (password.length < 6) return toast.error('Password must be at least 6 characters');
+        if (password !== confirmPassword) return toast.error(t('accountRecovery.mismatch'));
+        if (password.length < 6) return toast.error(t('accountRecovery.short'));
 
         setLoading(true);
         try {
             await authAPI.resetPassword({ token, password });
-            toast.success('Password reset successfully! Please login.');
+            toast.success(t('accountRecovery.resetDone'));
             navigate('/login');
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to reset password');
+        } catch {
+            toast.error(t('accountRecovery.resetFailed'));
         } finally {
             setLoading(false);
         }
@@ -36,15 +38,15 @@ export default function ResetPasswordPage() {
                     <div className="w-16 h-16 bg-primary-50 text-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-primary-100">
                         <Lock className="w-8 h-8" />
                     </div>
-                    <h1 className="text-2xl font-bold text-surface-900 mb-2">Reset Password</h1>
-                    <p className="text-surface-500">Create a new strong password for your account.</p>
+                    <h1 className="text-2xl font-bold text-surface-900 mb-2">{t('accountRecovery.resetTitle')}</h1>
+                    <p className="text-surface-500">{t('accountRecovery.resetHint')}</p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-5">
                     <div>
-                        <label className="block text-sm font-semibold text-surface-700 mb-2">New Password</label>
+                        <label className="block text-sm font-semibold text-surface-700 mb-2">{t('accountRecovery.newPass')}</label>
                         <input
-                            type="password"
+                            type="password" autoComplete="new-password"
                             required
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
@@ -54,9 +56,9 @@ export default function ResetPasswordPage() {
                     </div>
 
                     <div>
-                        <label className="block text-sm font-semibold text-surface-700 mb-2">Confirm New Password</label>
+                        <label className="block text-sm font-semibold text-surface-700 mb-2">{t('accountRecovery.confirm')}</label>
                         <input
-                            type="password"
+                            type="password" autoComplete="new-password"
                             required
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
@@ -72,7 +74,7 @@ export default function ResetPasswordPage() {
                     >
                         {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : (
                             <>
-                                Update Password <Save className="w-4 h-4" />
+                                {t('accountRecovery.update')} <Save className="w-4 h-4" />
                             </>
                         )}
                     </button>

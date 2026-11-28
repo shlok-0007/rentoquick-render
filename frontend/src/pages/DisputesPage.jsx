@@ -1,3 +1,4 @@
+import { ConditionPhotos } from '../components/bookings/BookingHandover';
 import { useState, useEffect } from 'react';
 import { disputesAPI } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -149,6 +150,7 @@ export default function DisputesPage() {
                                     "{selectedDispute.description}"
                                 </div>
 
+                                <ConditionPhotos reports={selectedDispute.booking?.conditionReports} />
                                 {(selectedDispute.responses || []).map((resp, i) => (
                                     <div key={i} className={`flex flex-col ${resp.user._id === user._id ? 'items-end' : 'items-start'}`}>
                                         <div className={`max-w-[80%] p-4 rounded-2xl shadow-sm ${resp.user._id === user._id

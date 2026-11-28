@@ -29,19 +29,19 @@ const initSocket = (server) => {
             const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace('Bearer ', '');
             if (token) {
                 const jwt = require('jsonwebtoken');
-                const decoded = jwt.verify(token, process.env.JWT_SECRET);
+                const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
                 const User = require('../models/User');
                 const user = await User.findById(decoded.id);
-                if (user) {
+                if (user && (decoded.v === undefined || decoded.v === user.tokenVersion)) {
                     socket.userId = user._id.toString();
                     socket.userName = user.name;
                     socket.userAvatar = user.avatar;
                 }
             }
         } catch (err) {
-            // Allow connection without auth, but socket won't have userId
+            return next(new Error('Authentication required'));
         }
-        next();
+        return next(socket.userId ? undefined : new Error('Authentication required'));
     });
 
     io.on('connection', (socket) => {
@@ -49,10 +49,9 @@ const initSocket = (server) => {
         let currentUserId = null;
 
         // ── Join user room & track online status ──
-        socket.on('join', (userId) => {
-            // Use authenticated userId if available, otherwise accept the provided one
-            currentUserId = socket.userId || userId;
-            if (!currentUserId) return; // Reject unauthenticated join
+        socket.on('join', () => {
+            if (currentUserId) return;
+            currentUserId = socket.userId;
             socket.join(currentUserId);
 
             // Track online users (always keyed by the trusted, authenticated ID)

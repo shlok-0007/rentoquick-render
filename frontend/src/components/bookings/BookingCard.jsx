@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { paymentsAPI, reviewsAPI, disputesAPI } from '../../api';
+import BookingHandover from './BookingHandover';
+import { bookingsAPI, reviewsAPI, disputesAPI } from '../../api';
 import { initiatePayment } from '../../lib/razorpay';
 import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -11,6 +12,9 @@ import {
 } from 'lucide-react';
 
 const statusConfig = {
+    extension_requested: { label: 'Extension requested', color: 'status-pending', icon: Clock },
+    extension_paid: { label: 'Extension paid', color: 'status-completed', icon: CheckCircle },
+    approved: { label: 'Approved', color: 'status-confirmed', icon: CheckCircle },
     pending: { label: 'Pending', color: 'status-pending', icon: Clock },
     confirmed: { label: 'Confirmed', color: 'status-confirmed', icon: CheckCircle },
     active: { label: 'Active', color: 'status-active', icon: Package },
@@ -21,6 +25,9 @@ const statusConfig = {
 
 export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate }) {
     const { user } = useAuth();
+    const [extensionDate, setExtensionDate] = useState('');
+    const [extensionQuote, setExtensionQuote] = useState(null);
+    const [requesting, setRequesting] = useState(false);
     const [reviewForm, setReviewForm] = useState({
         itemReview: { rating: 5, comment: '' },
         ownerReview: { rating: 5, comment: '' },
@@ -110,7 +117,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                 },
             });
             toast.success('Payment successful! 🎉');
-            onStatusUpdate(booking._id, 'confirmed');
+            onStatusUpdate(booking._id, booking.extensionOf ? 'extension_paid' : 'confirmed');
             onUpdate?.();
         } catch (err) {
             const msg = err?.message || 'Failed to initiate payment';
@@ -182,7 +189,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                     <div className="glass rounded-xl p-4 space-y-2 text-sm border-white/50 bg-white/40">
                         <p className="font-bold text-surface-950 mb-2">Price Breakdown</p>
                         <div className="flex justify-between text-surface-800 font-medium">
-                            <span>₹{booking.pricing?.pricePerDay}/day × {booking.totalDays} days</span>
+                            <span>Rental subtotal</span>
                             <span>₹{booking.pricing?.subtotal?.toLocaleString()}</span>
                         </div>
                         {booking.pricing?.securityDeposit > 0 && (
@@ -196,8 +203,52 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                         <div className="flex justify-between font-bold text-surface-950 border-t border-primary-500/10 pt-2">
                             <span>Total</span><span>₹{booking.pricing?.totalAmount?.toLocaleString()}</span>
                         </div>
+                        {isOwner && booking.paymentDetails?.paymentId && (
+                            <p className="break-all">Payment reference {booking.paymentDetails.paymentId}</p>
+                        )}
                     </div>
 
+                    {booking.paymentStatus === 'paid' && !booking.extensionOf && (
+                        <BookingHandover booking={booking} userId={user?._id} onUpdate={onUpdate} />
+                    )}
+                    {isOwner && booking.extensionOf && booking.status === 'extension_requested' && (
+                        <div className="flex gap-4">
+                            <button type="button" disabled={!!actionLoading} onClick={() => handleAction('approved')}>Approve extension</button>
+                            <button type="button" disabled={!!actionLoading} onClick={() => handleAction('declined')}>Decline extension</button>
+                        </div>
+                    )}
+                    {!isOwner && booking.extensionOf && ['extension_requested', 'approved'].includes(booking.status) && (
+                        <button type="button" disabled={!!actionLoading} onClick={() => handleAction('cancelled')}>Cancel extension</button>
+                    )}
+                    {!isOwner && !booking.extensionOf && booking.status === 'active' && booking.paymentStatus === 'paid' && (
+                        <form className="flex flex-wrap gap-3 items-end" onSubmit={async event => {
+                            event.preventDefault();
+                            setRequesting(true);
+                            try {
+                                if (extensionQuote === null) {
+                                    const { data } = await bookingsAPI.quoteExtension(booking._id, extensionDate);
+                                    setExtensionQuote(data.pricing.totalAmount);
+                                    return;
+                                }
+                                const { data } = await bookingsAPI.requestExtension(booking._id, extensionDate, extensionQuote);
+                                toast.success('Extension requested. Additional charge ₹' + data.booking.pricing.totalAmount);
+                                setExtensionDate('');
+                                setExtensionQuote(null);
+                                onUpdate?.();
+                            } catch (error) {
+                                setExtensionQuote(null);
+                                toast.error(error.response?.data?.message || 'Could not request extension');
+                            } finally { setRequesting(false); }
+                        }}>
+                            <label className="text-sm">New return date
+                                <input type="date" value={extensionDate} required
+                                    onChange={e => { setExtensionDate(e.target.value); setExtensionQuote(null); }} className="block" />
+                            </label>
+                            <button type="submit" disabled={requesting} className="underline">
+                                {extensionQuote === null ? 'Check extension price' : 'Request extension for ₹' + extensionQuote.toLocaleString()}
+                            </button>
+                        </form>
+                    )}
                     {/* Actions for owner */}
                     {isOwner && booking.status === 'pending' && (
                         <div className="flex gap-3">
@@ -228,7 +279,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                     )}
 
                     {/* Actions for renter — show Pay Now for both pending & confirmed unpaid bookings */}
-                    {!isOwner && (booking.status === 'confirmed' || booking.status === 'pending') && booking.paymentStatus === 'unpaid' && (
+                    {!isOwner && (['confirmed', 'pending', 'approved'].includes(booking.status)) && booking.paymentStatus === 'unpaid' && (
                         <button onClick={handlePayment} disabled={actionLoading === 'payment'} className="w-full py-2.5 rounded-xl btn-primary text-sm font-bold relative z-10 shadow-lg shadow-primary-500/20 flex items-center justify-center gap-2">
                             {actionLoading === 'payment' ? (
                                 <>

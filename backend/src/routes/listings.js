@@ -28,7 +28,7 @@ router.post('/upload', protect, upload.array('images', 5), uploadListingImages);
 
 router.route('/:id')
     .get(optionalAuth, getListing)
-    .put(protect, updateListing)
+    .put(protect, validate(listingSchema.partial()), updateListing)
     .delete(protect, deleteListing);
 
 module.exports = router;

@@ -1,27 +1,23 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../api';
 import toast from 'react-hot-toast';
-import { ShieldCheck, Mail, Loader2, ArrowRight, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Loader2, ArrowRight, RefreshCw } from 'lucide-react';
 
 export default function VerifyEmailPage() {
     const { verifyEmail } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
-    const [otp, setOtp] = useState(['', '', '', '', '', '']);
+    const { t } = useLanguage();
+    const [otp, setOtp] = useState('');
     const [loading, setLoading] = useState(false);
     const [resending, setResending] = useState(false);
-    const [timer, setTimer] = useState(location.state?.emailSent === false ? 0 : 60);
-    const inputRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
-    const email = location.state?.email;
-    const emailSent = location.state?.emailSent;
-
-    useEffect(() => {
-        if (!email) {
-            navigate('/login');
-        }
-    }, [email, navigate]);
+    const [email, setEmail] = useState(location.state?.email || '');
+    const [emailSent, setEmailSent] = useState(location.state?.emailSent || false);
+    const [timer, setTimer] = useState(location.state?.emailSent ? 60 : 0);
+    const [accountMissing, setAccountMissing] = useState(false);
 
     useEffect(() => {
         let interval;
@@ -31,53 +27,49 @@ export default function VerifyEmailPage() {
         return () => clearInterval(interval);
     }, [timer]);
 
-    const handleChange = (index, value) => {
-        if (isNaN(value)) return;
-        const newOtp = [...otp];
-        newOtp[index] = value.substring(value.length - 1);
-        setOtp(newOtp);
-
-        // Move to next input
-        if (value && index < 5) {
-            inputRefs[index + 1].current.focus();
-        }
-    };
-
-    const handleKeyDown = (index, e) => {
-        if (e.key === 'Backspace' && !otp[index] && index > 0) {
-            inputRefs[index - 1].current.focus();
-        }
-    };
-
     const handleSubmit = async (e) => {
         e.preventDefault();
-        const fullOtp = otp.join('');
+        const fullOtp = otp;
         if (fullOtp.length !== 6) {
-            toast.error('Please enter the 6-digit code');
+            toast.error(t('verifyEmail.codeRequired'));
             return;
         }
 
         try {
             setLoading(true);
-            await verifyEmail(email, fullOtp);
-            toast.success('Email verified successfully! 🎉');
+            await verifyEmail(email.trim(), fullOtp);
+            toast.success(t('verifyEmail.verified'));
             navigate('/');
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Verification failed');
+            if (err.response?.status === 404 && err.response.data?.message === 'User not found') {
+                setAccountMissing(true);
+                setEmailSent(false);
+                return;
+            }
+            const message = err.response?.data?.message;
+            const key = message === 'OTP expired' ? 'expired' : message === 'Invalid OTP' ? 'invalid' : 'failed';
+            toast.error(t('verifyEmail.' + key));
         } finally {
             setLoading(false);
         }
     };
 
     const handleResend = async () => {
-        if (timer > 0) return;
+        if (timer > 0 || resending || loading || accountMissing || !email.trim()) return;
         try {
             setResending(true);
-            await authAPI.resendOTP(email);
-            toast.success('New code sent to your email');
+            await authAPI.resendOTP(email.trim());
+            setEmailSent(true);
+            setOtp('');
+            toast.success(t('verifyEmail.sent'));
             setTimer(60);
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to resend code');
+            if (err.response?.status === 404 && err.response.data?.message === 'User not found') {
+                setAccountMissing(true);
+                setEmailSent(false);
+            } else {
+                toast.error(t('verifyEmail.sendFailed'));
+            }
         } finally {
             setResending(false);
         }
@@ -95,37 +87,46 @@ export default function VerifyEmailPage() {
                     <ShieldCheck className="w-10 h-10 text-primary-500" />
                 </div>
 
-                <h1 className="text-3xl font-black text-surface-900 mb-2">Verify your email</h1>
+                <h1 className="text-3xl font-black text-surface-900 mb-2">{t('verifyEmail.title')}</h1>
                 <p className="text-surface-500 font-bold mb-8">
-                    {emailSent === false
-                        ? 'Your account is ready, but the code could not be emailed yet. Use Resend Code below to try again.'
-                        : "We've sent a 6-digit code to"} <br />
-                    <span className="text-surface-900">{email}</span>
+                    {t(emailSent ? 'verifyEmail.sent' : 'verifyEmail.requestCode')}
                 </p>
 
                 <div className="bg-white rounded-[2.5rem] p-8 border border-surface-100 shadow-2xl">
                     <form onSubmit={handleSubmit} className="space-y-8">
-                        <div className="flex justify-between gap-2">
-                            {otp.map((digit, i) => (
-                                <input
-                                    key={i}
-                                    ref={inputRefs[i]}
-                                    type="text"
-                                    inputMode="numeric"
-                                    value={digit}
-                                    onChange={(e) => handleChange(i, e.target.value)}
-                                    onKeyDown={(e) => handleKeyDown(i, e)}
-                                    className="w-12 h-14 text-center text-xl font-bold rounded-2xl bg-surface-50 border border-surface-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-50 transition-all outline-none"
-                                />
-                            ))}
-                        </div>
+                        <label className="block text-left mb-3">
+                            {t('verifyEmail.email')}
+                            <input type="email" autoComplete="email" required value={email}
+                                disabled={loading || resending}
+                                onChange={e => {
+                                    setEmail(e.target.value);
+                                    setEmailSent(false);
+                                    setAccountMissing(false);
+                                    setOtp('');
+                                }}
+                                className="input-dark w-full p-3 rounded-xl" />
+                        </label>
+                        {accountMissing && (
+                            <div className="text-left text-sm text-surface-700">
+                                <p role="alert">{t('verifyEmail.accountMissing')}</p>
+                                <Link to="/register" className="font-bold text-primary-700 underline">
+                                    {t('verifyEmail.register')}
+                                </Link>
+                            </div>
+                        )}
+                        <label className="block text-left mb-4">
+                            {t('verifyEmail.code')}
+                            <input inputMode="numeric" autoComplete="one-time-code" value={otp}
+                                onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                className="input-dark w-full p-3 rounded-xl text-center tracking-widest" />
+                        </label>
 
                         <button
                             type="submit"
-                            disabled={loading || otp.join('').length !== 6}
+                            disabled={loading || resending || accountMissing || !email || otp.length !== 6}
                             className="w-full bg-primary-600 text-white py-4 rounded-2xl font-black text-lg flex items-center justify-center gap-2 hover:bg-primary-700 transition-all shadow-xl shadow-primary-500/20 disabled:opacity-50"
                         >
-                            {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span>Verify Account</span>}
+                            {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span>{t('verifyEmail.submit')}</span>}
                             {!loading && <ArrowRight className="w-5 h-5" />}
                         </button>
                     </form>
@@ -133,15 +134,15 @@ export default function VerifyEmailPage() {
                     <div className="mt-8 flex flex-col items-center gap-4">
                         <button
                             onClick={handleResend}
-                            disabled={timer > 0 || resending}
+                            disabled={timer > 0 || loading || resending || accountMissing || !email.trim()}
                             className="flex items-center gap-2 text-sm font-black text-surface-700 hover:text-primary-600 transition-colors disabled:opacity-50"
                         >
                             {resending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                            Resend Code {timer > 0 && `(${timer}s)`}
+                            {t('verifyEmail.resend')} {timer > 0 && `(${timer}s)`}
                         </button>
 
                         <Link to="/login" className="text-sm font-bold text-surface-500 hover:underline">
-                            Back to Login
+                            {t('verifyEmail.login')}
                         </Link>
                     </div>
                 </div>

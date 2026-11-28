@@ -98,6 +98,7 @@ export async function initiatePayment({ bookingId, user, listingTitle, onDismiss
         throw new Error(msg);
     }
 
+    if (orderRes.data.paymentStatus === 'paid') return orderRes.data.booking;
     const { order, key_id, amount, currency } = orderRes.data;
     if (!order?.id || !key_id) {
         throw new Error('Invalid order response from server.');
@@ -127,7 +128,7 @@ export async function initiatePayment({ bookingId, user, listingTitle, onDismiss
                     // a hard error — the booking remains in 'unpaid' state
                     // and the user can retry later.
                     if (typeof onDismiss === 'function') onDismiss();
-                    else reject(new Error('Payment cancelled. You can pay later from the Bookings page.'));
+                    reject(new Error('Payment cancelled. You can pay later from the Bookings page.'));
                 },
             },
             // Success handler — verify the signature on the backend.

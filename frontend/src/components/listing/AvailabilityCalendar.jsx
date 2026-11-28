@@ -12,7 +12,7 @@ export default function AvailabilityCalendar({ bookedDates = [] }) {
             const start = new Date(range.startDate);
             const end = new Date(range.endDate);
             const day = new Date(start);
-            while (day <= end) {
+            while (day < end) {
                 set.add(format(day, 'yyyy-MM-dd'));
                 day.setDate(day.getDate() + 1);
             }

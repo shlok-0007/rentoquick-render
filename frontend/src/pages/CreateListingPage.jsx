@@ -5,8 +5,7 @@ import { Toaster } from "react-hot-toast";
 import toast from 'react-hot-toast';
 import { Plus, X, Upload, Tag, DollarSign, MapPin, Info, CheckCircle, ChevronDown, AlertCircle, Check, Search, ShieldCheck, Sparkles, Loader2, Wand2 } from 'lucide-react';
 import { z } from 'zod';
-import { basicInfoSchema, pricingSchema, locationSchema } from '../schemas/listingSchema';
-import citiesData from '../data/cities.json';
+import { steps, STEP_FIELDS, STATES, STATE_CITY_MAP, step0Schema, step1Schema, step2Schema, FIELD_LABELS } from '../schemas/listingForm';
 import { CATEGORIES, CONDITIONS, getCategoryColor } from '../data/categories';
 import CustomDropdown from '../components/common/CustomDropdown';
 import SmartProductSuggestion from '../components/listing/SmartProductSuggestion';
@@ -14,51 +13,6 @@ import { useListingContext } from '../context/ListingContext';
 
 
 const CONDITIONS_LIST = CONDITIONS.map(c => c.name);
-
-const steps = ['Basic Info', 'Pricing', 'Location', 'Details'];
-
-const STEP_FIELDS = [
-    ["title", "description", "category", "condition", "images"],
-    ["pricePerDay", "pricePerWeek", "pricePerMonth", "securityDeposit", "minRentalDays", "maxRentalDays"],
-    ["location.state", "location.city", "location.address", "location.pincode", "location.coordinates"]
-];
-
-// Derive states & city map from cities.json (static data — computed once)
-const STATES = [...new Set(citiesData.map(c => c.state))].sort();
-
-const STATE_CITY_MAP = (() => {
-    const map = {};
-    citiesData.forEach(c => {
-        if (!map[c.state]) map[c.state] = [];
-        map[c.state].push(c.name);
-    });
-    Object.keys(map).forEach(s => map[s].sort());
-    return map;
-})();
-
-const step0Schema = basicInfoSchema;
-const step1Schema = pricingSchema;
-const step2Schema = z.object({ location: locationSchema });
-
-// Friendly label map for toast error messages
-const FIELD_LABELS = {
-    title: 'Title',
-    description: 'Description',
-    category: 'Category',
-    condition: 'Condition',
-    images: 'Images',
-    pricePerDay: 'Price Per Day',
-    pricePerWeek: 'Price Per Week',
-    pricePerMonth: 'Price Per Month',
-    securityDeposit: 'Security Deposit',
-    minRentalDays: 'Min Rental Days',
-    maxRentalDays: 'Max Rental Days',
-    'location.state': 'State',
-    'location.city': 'City',
-    'location.address': 'Address',
-    'location.pincode': 'Pincode',
-    'location.coordinates': 'Location',
-};
 
 export default function CreateListingPage() {
     const navigate = useNavigate();

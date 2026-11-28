@@ -69,7 +69,7 @@ export const AuthProvider = ({ children }) => {
         const newSocket = io(socketUrl, {
             auth: { token }
         });
-        newSocket.emit('join', userId);
+        newSocket.on('connect', () => newSocket.emit('join'));
 
         newSocket.on('notification', (notif) => {
             setNotifications(prev => [notif, ...prev]);

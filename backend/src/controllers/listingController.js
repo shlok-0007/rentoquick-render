@@ -454,7 +454,7 @@ exports.checkAvailability = async (req, res, next) => {
 
         const conflict = await Booking.findOne({
             listing: id,
-            status: { $in: ['pending', 'approved', 'active'] },
+            status: { $in: ['pending', 'approved', 'active', 'confirmed', 'disputed'] },
             $or: [
                 { startDate: { $lt: new Date(endDate) }, endDate: { $gt: new Date(startDate) } }
             ],

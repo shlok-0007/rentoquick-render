@@ -88,7 +88,13 @@ export default function SavedSearchesPage() {
                                 </div>
 
                                 <div className="flex flex-wrap gap-2">
-                                    {Object.entries(search.filters).map(([key, value]) => value && (
+                                    {search.availability?.listing && (
+                                        <span className="text-sm">
+                                            {search.availability.startDate?.slice(0, 10)} to {search.availability.endDate?.slice(0, 10)}
+                                            {search.lastNotified && ' · Alert sent'}
+                                        </span>
+                                    )}
+                                    {Object.entries(search.filters || {}).map(([key, value]) => value && (
                                         <span key={key} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-primary-50 text-primary-700 text-[11px] font-bold rounded-lg border border-primary-100 capitalize">
                                             <span className="text-primary-400 font-medium">{key}:</span> {value}
                                         </span>
@@ -109,7 +115,9 @@ export default function SavedSearchesPage() {
                                 </button>
 
                                 <Link
-                                    to={`/listings?${new URLSearchParams(search.filters).toString()}`}
+                                    to={search.availability?.listing
+                                        ? `/listings/${search.availability.listing}`
+                                        : `/listings?${new URLSearchParams(search.filters).toString()}`}
                                     className="h-12 px-6 bg-surface-900 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-black transition-all"
                                 >
                                     View <Search className="w-4 h-4" />

@@ -6,6 +6,28 @@ import toast from 'react-hot-toast';
 export default function AnalyticsPage() {
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [statementMonth, setStatementMonth] = useState(() => new Date().toISOString().slice(0, 7));
+    const [exporting, setExporting] = useState(false);
+
+    const downloadStatement = async event => {
+        event.preventDefault();
+        setExporting(true);
+        try {
+            const response = await analyticsAPI.getOwnerStatement(statementMonth);
+            const url = URL.createObjectURL(response.data);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'rentoquick-statement-' + statementMonth + '.csv';
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch {
+            toast.error('Could not download the statement');
+        } finally {
+            setExporting(false);
+        }
+    };
 
     useEffect(() => {
         analyticsAPI.getOwner()
@@ -47,6 +69,13 @@ export default function AnalyticsPage() {
                     <p className="text-surface-700 font-medium mt-2">Track your rental performance and maximize your earnings.</p>
                 </header>
 
+                <form onSubmit={downloadStatement} className="flex flex-wrap gap-4 items-end mb-8">
+                    <label>Statement month
+                        <input type="month" required value={statementMonth} onChange={e => setStatementMonth(e.target.value)} className="block" />
+                    </label>
+                    <button type="submit" disabled={exporting} className="btn-primary px-4 py-2 rounded-xl">Download booking statement</button>
+                    <p className="w-full text-sm">Includes recorded booking charges and refund status.</p>
+                </form>
                 {/* Stats Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
                     {cards.map((c, i) => (

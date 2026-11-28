@@ -12,7 +12,12 @@ exports.getStats = async (req, res, next) => {
             pendingListings: await Listing.countDocuments({ 'availability.isAvailable': true, isActive: false }), // Assuming isActive is used for moderation
             revenue: await Booking.aggregate([
                 { $match: { paymentStatus: 'paid' } },
-                { $group: { _id: null, total: { $sum: "$pricing.totalAmount" } } }
+                { $group: {
+                    _id: null,
+                    total: { $sum: '$pricing.totalAmount' },
+                    deposit: { $sum: '$pricing.securityDeposit' },
+                    platformFee: { $sum: '$pricing.platformFee' },
+                } }
             ])
         };
 
@@ -42,8 +47,12 @@ exports.getUsers = async (req, res, next) => {
 // GET /api/admin/listings
 exports.getListings = async (req, res, next) => {
     try {
-        const listings = await Listing.find().populate('owner', 'name email');
-        res.status(200).json({ success: true, listings });
+        const page = Math.min(10000, Math.max(1, parseInt(req.query.page, 10) || 1));
+        const listings = await Listing.find().sort({ createdAt: -1, _id: -1 })
+            .skip((page - 1) * 20).limit(21).populate('owner', 'name email');
+        const hasNext = listings.length > 20;
+        if (hasNext) listings.pop();
+        res.json({ success: true, listings, pagination: { page, hasNext } });
     } catch (err) {
         next(err);
     }

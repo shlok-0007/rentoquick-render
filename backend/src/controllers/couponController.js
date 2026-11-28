@@ -1,3 +1,4 @@
+const { couponDiscount } = require('../utils/couponPricing');
 const Coupon = require('../models/Coupon');
 const User = require('../models/User');
 
@@ -42,22 +43,16 @@ exports.validateCoupon = async (req, res, next) => {
         if (coupon.maxUses && coupon.usedCount >= coupon.maxUses) {
             return res.status(400).json({ success: false, message: 'Coupon usage limit reached' });
         }
-        if (coupon.usedBy.includes(req.user._id)) {
+        if (coupon.usedBy.some(id => id.equals(req.user._id))) {
             return res.status(400).json({ success: false, message: 'You have already used this coupon' });
         }
-        if (bookingAmount && bookingAmount < coupon.minBookingAmount) {
+        if (bookingAmount < coupon.minBookingAmount) {
             return res.status(400).json({
                 success: false,
                 message: `Minimum booking amount of \u20b9${coupon.minBookingAmount} required`
             });
         }
-        let discount = 0;
-        if (coupon.discountType === 'percentage') {
-            discount = Math.round((bookingAmount || 0) * coupon.discountValue / 100);
-            if (coupon.maxDiscountAmount) discount = Math.min(discount, coupon.maxDiscountAmount);
-        } else {
-            discount = coupon.discountValue;
-        }
+        const discount = couponDiscount(coupon, bookingAmount);
         res.json({ success: true, coupon: { _id: coupon._id, code: coupon.code, discountType: coupon.discountType, discountValue: coupon.discountValue }, discount });
     } catch (err) { next(err); }
 };
@@ -65,10 +60,10 @@ exports.validateCoupon = async (req, res, next) => {
 // POST /api/coupons/:id/redeem — atomic conditional update (2.1)
 exports.redeemCoupon = async (req, res, next) => {
     try {
-        const { bookingId, bookingAmount } = req.body;
+        const { bookingAmount } = req.body;
         const coupon = await Coupon.findOneAndUpdate(
             {
-                _id: req.params.id, isActive: true,
+                _id: req.params.id, isActive: true, minBookingAmount: { $lte: bookingAmount },
                 validFrom: { $lte: new Date() }, validUntil: { $gte: new Date() },
                 usedBy: { $ne: req.user._id },
                 $expr: { $or: [{ $eq: ["$maxUses", null] }, { $lt: ["$usedCount", "$maxUses"] }] }
@@ -79,13 +74,7 @@ exports.redeemCoupon = async (req, res, next) => {
         if (!coupon) {
             return res.status(400).json({ success: false, message: "Coupon not redeemable (expired, used, or limit reached)" });
         }
-        let discount = 0;
-        if (coupon.discountType === 'percentage') {
-            discount = Math.round((bookingAmount || 0) * coupon.discountValue / 100);
-            if (coupon.maxDiscountAmount) discount = Math.min(discount, coupon.maxDiscountAmount);
-        } else {
-            discount = coupon.discountValue;
-        }
+        const discount = couponDiscount(coupon, bookingAmount);
         res.json({ success: true, coupon: { _id: coupon._id, code: coupon.code }, discount });
     } catch (err) { next(err); }
 };

@@ -7,6 +7,9 @@ export default function AdminDashboard() {
     const [stats, setStats] = useState(null);
     const [users, setUsers] = useState([]);
     const [listings, setListings] = useState([]);
+    const [listingPage, setListingPage] = useState(1);
+    const [hasMoreListings, setHasMoreListings] = useState(false);
+    const [loadingListings, setLoadingListings] = useState(false);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('overview');
 
@@ -20,6 +23,7 @@ export default function AdminDashboard() {
                 ]);
                 setStats(statsRes.data.stats);
                 setListings(listingsRes.data.listings || []);
+                setHasMoreListings(listingsRes.data.pagination?.hasNext || false);
                 setUsers(usersRes.data.users || []);
             } catch (err) {
                 toast.error('Failed to load admin data');
@@ -29,6 +33,17 @@ export default function AdminDashboard() {
         };
         fetchData();
     }, []);
+
+    const openListingPage = async page => {
+        setLoadingListings(true);
+        try {
+            const { data } = await adminAPI.getListings({ page });
+            setListings(data.listings);
+            setHasMoreListings(data.pagination.hasNext);
+            setListingPage(page);
+        } catch { toast.error('Could not load listings'); }
+        finally { setLoadingListings(false); }
+    };
 
     const handleApprove = async (id) => {
         try {
@@ -77,7 +92,9 @@ export default function AdminDashboard() {
         { label: 'Total Users', value: stats.totalUsers || 0, icon: Users, color: 'text-blue-500', bg: 'bg-blue-50' },
         { label: 'Total Listings', value: stats.totalListings || 0, icon: Package, color: 'text-purple-500', bg: 'bg-purple-50' },
         { label: 'Total Bookings', value: stats.totalBookings || 0, icon: BarChart3, color: 'text-emerald-500', bg: 'bg-emerald-50' },
-        { label: 'Platform Revenue', value: `₹${(stats.revenue?.[0]?.total || 0).toLocaleString()}`, icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
+        { label: 'Paid Booking Volume', value: `₹${(stats.revenue?.[0]?.total || 0).toLocaleString()}`, icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
+        { label: 'Deposits Collected', value: '₹' + (stats.revenue?.[0]?.deposit || 0).toLocaleString(), icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
+        { label: 'Platform Fees', value: '₹' + (stats.revenue?.[0]?.platformFee || 0).toLocaleString(), icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
     ];
 
     const tabs = [
@@ -270,13 +287,20 @@ export default function AdminDashboard() {
                     </section>
                 )}
 
+                {activeTab === 'listings' && (listingPage > 1 || hasMoreListings) && (
+                    <nav aria-label="Admin listing pages" className="flex justify-center gap-4 my-4">
+                        <button disabled={loadingListings || listingPage === 1} onClick={() => openListingPage(listingPage - 1)}>Previous</button>
+                        <span>Page {listingPage}</span>
+                        <button disabled={loadingListings || !hasMoreListings} onClick={() => openListingPage(listingPage + 1)}>Next</button>
+                    </nav>
+                )}
                 {/* Listings Tab */}
                 {activeTab === 'listings' && (
                     <section className="glass rounded-3xl border-white/50 shadow-xl overflow-hidden">
                         <div className="p-6 border-b border-primary-500/10 bg-primary-500/5">
                             <h2 className="font-bold text-xl text-surface-950 flex items-center gap-2">
                                 <Package className="w-5 h-5 text-primary-500" />
-                                All Listings ({listings.length})
+                                Listings
                             </h2>
                         </div>
                         <div className="overflow-x-auto">
