@@ -41,6 +41,12 @@ const http = require('http');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Render forwards HTTP requests through a reverse proxy. Trust the nearest
+// hop so rate limiting can use a forwarded IP without trusting the full chain.
+if (process.env.RENDER === 'true') {
+    app.set('trust proxy', 1);
+}
+
 // ── Connect to Database ─────────────────────────────────────────────────────
 
 const server = http.createServer(app);
