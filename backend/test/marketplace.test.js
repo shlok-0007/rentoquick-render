@@ -226,6 +226,68 @@ test('revenue requires verified completion and retains fees on a deposit-only re
     assert.deepEqual(earnedAmounts(child, booking), earned);
 });
 
+test('rental assistant answers from marketplace data when Gemini is unavailable', async t => {
+    const express = require('express');
+    const router = require('../src/services/assistant');
+    const originalKey = process.env.GEMINI_API_KEY;
+    const originalSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'assistant-regression-secret';
+    t.after(() => {
+        if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = originalKey;
+        if (originalSecret === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = originalSecret;
+    });
+
+    const userId = new mongoose.Types.ObjectId();
+    const owner = new mongoose.Types.ObjectId();
+    t.mock.method(User, 'findById', async () => ({ _id: userId, isEmailVerified: true, tokenVersion: 0 }));
+    t.mock.method(Listing, 'find', query => {
+        assert.deepEqual(query.owner, { $ne: userId });
+        assert.equal(query.isActive, true);
+        assert.ok(query.$and[0].$or[0].title.test('Demo Laptop'));
+        return { select: () => ({ sort: () => ({ limit: () => ({ lean: async () => [{
+            owner, title: 'Demo Laptop', slug: 'demo-laptop',
+            pricePerDay: 500, securityDeposit: 1000, availability: { isAvailable: true },
+        }] }) }) }) };
+    });
+    const liveFetch = global.fetch;
+    let providerCalls = 0;
+    t.mock.method(global, 'fetch', (url, options) => {
+        if (new URL(url).hostname === 'generativelanguage.googleapis.com') {
+            providerCalls++;
+            return Promise.resolve(new Response(null, { status: 503 }));
+        }
+        return liveFetch(url, options);
+    });
+    const app = express().use(express.json()).use('/assistant', router);
+    const server = createServer(app).listen(0, '127.0.0.1');
+    t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
+    await once(server, 'listening');
+    const token = jwt.sign({ id: String(userId), v: 0 }, process.env.JWT_SECRET);
+    const ask = async question => {
+        const response = await global.fetch('http://127.0.0.1:' + server.address().port + '/assistant', {
+            method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+            body: JSON.stringify({ question }),
+        });
+        assert.equal(response.status, 200);
+        return response.json();
+    };
+
+    delete process.env.GEMINI_API_KEY;
+    assert.match((await ask('How do security deposits work?')).answer, /refundable security deposit/i);
+    assert.equal(providerCalls, 0);
+
+    process.env.GEMINI_API_KEY = 'fixture-key';
+    const result = await ask('Find me a laptop for 5 days under ₹3,000.');
+    assert.equal(providerCalls, 1);
+    assert.equal(result.listings[0].link, '/listings/demo-laptop');
+    assert.equal(result.listings[0].days, 5);
+    assert.equal(result.listings[0].rentalCharge, 2575);
+    assert.equal(result.listings[0].payable, 3575);
+    assert.equal(result.listings[0].availability, 'Dates needed to check availability');
+});
+
 const testMongoUri = process.env.TEST_MONGO_URI;
 test('competing reservations, retries and back-to-back rentals', { skip: !testMongoUri }, async t => {
     await mongoose.connect(testMongoUri, { dbName: 'rentoquick_test_' + randomUUID().replaceAll('-', '') });
