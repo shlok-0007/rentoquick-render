@@ -1,6 +1,8 @@
+import { Link } from 'react-router-dom';
+import { formatINR, formatRate } from '../lib/marketplaceFormat';
 import { useState, useEffect } from 'react';
 import { adminAPI } from '../api';
-import { Users, Package, BarChart3, TrendingUp, CheckCircle, XCircle, ShieldAlert, Ban, UserCheck, Trash2 } from 'lucide-react';
+import { Users, Package, BarChart3, CheckCircle, XCircle, ShieldAlert, Ban, UserCheck, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function AdminDashboard() {
@@ -11,9 +13,12 @@ export default function AdminDashboard() {
     const [hasMoreListings, setHasMoreListings] = useState(false);
     const [loadingListings, setLoadingListings] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [loadAttempt, retryLoad] = useState(0);
+    const [loadError, setLoadError] = useState(false);
     const [activeTab, setActiveTab] = useState('overview');
 
     useEffect(() => {
+        let current = true;
         const fetchData = async () => {
             try {
                 const [statsRes, listingsRes, usersRes] = await Promise.all([
@@ -21,18 +26,20 @@ export default function AdminDashboard() {
                     adminAPI.getListings(),
                     adminAPI.getUsers()
                 ]);
+                if (!current) return;
                 setStats(statsRes.data.stats);
                 setListings(listingsRes.data.listings || []);
                 setHasMoreListings(listingsRes.data.pagination?.hasNext || false);
                 setUsers(usersRes.data.users || []);
             } catch {
-                toast.error('Failed to load admin data');
+                if (current) setLoadError(true);
             } finally {
-                setLoading(false);
+                if (current) setLoading(false);
             }
         };
         fetchData();
-    }, []);
+        return () => { current = false; };
+    }, [loadAttempt]);
 
     const openListingPage = async page => {
         setLoadingListings(true);
@@ -86,15 +93,15 @@ export default function AdminDashboard() {
         }
     };
 
-    if (loading || !stats) return <div className="min-h-screen flex items-center justify-center bg-surface-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500" /></div>;
+    if (loading) return <p role="status" className="p-6">Loading admin dashboard…</p>;
+    if (loadError || !stats) return <div className="space-y-2 p-6"><p role="alert">Could not load the admin dashboard.</p>
+        <button className="underline" onClick={() => { setLoading(true); setLoadError(false); retryLoad(value => value + 1); }}>Retry</button></div>;
 
+    const finance = stats.finance;
     const cards = [
         { label: 'Total Users', value: stats.totalUsers || 0, icon: Users, color: 'text-blue-500', bg: 'bg-blue-50' },
         { label: 'Total Listings', value: stats.totalListings || 0, icon: Package, color: 'text-purple-500', bg: 'bg-purple-50' },
-        { label: 'Payments to reconcile', value: stats.paymentReconciliations || 0, icon: ShieldAlert, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Total Bookings', value: stats.totalBookings || 0, icon: BarChart3, color: 'text-emerald-500', bg: 'bg-emerald-50' },
-        { label: 'Paid Booking Volume', value: `₹${(stats.revenue?.[0]?.total || 0).toLocaleString()}`, icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
-        { label: 'Deposits Collected', value: '₹' + (stats.revenue?.[0]?.deposit || 0).toLocaleString(), icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
     ];
 
     const tabs = [
@@ -109,9 +116,8 @@ export default function AdminDashboard() {
                 <header className="mb-8">
                     <h1 className="font-display text-4xl font-bold text-surface-950 flex items-center gap-3">
                         <ShieldAlert className="w-10 h-10 text-primary-500" />
-                        Admin Command Center
+                        Admin dashboard
                     </h1>
-                    <p className="text-surface-700 font-medium mt-2">Oversee RentoQuick's growth and maintain platform integrity.</p>
                 </header>
 
                 {/* Stats Grid */}
@@ -127,23 +133,49 @@ export default function AdminDashboard() {
                     ))}
                 </div>
 
-                {stats.finance && <section className="mb-6 space-y-2 rounded-xl border p-4">
-                    <h2 className="font-bold">All-time marketplace revenue</h2>
-                    <p>Recognized after completed rentals and verified payment, with applicable refund adjustments.</p>
-                    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {[
-                            ['Recognized rental value', stats.finance.earned.rentalSubtotal],
-                            ['Owner commission revenue', stats.finance.earned.ownerCommission],
-                            ['Renter service fee revenue', stats.finance.earned.renterServiceFee],
-                            ['Gross platform revenue', stats.finance.earned.platformGrossRevenue],
-                            ['Historical platform fees', stats.finance.earned.legacyFee],
-                            ['Confirmed refunds', stats.finance.refundAmount],
-                        ].map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>₹{amount.toLocaleString('en-IN')}</dd></div>)}
-                    </dl>
-                    <p>{stats.finance.cancellations} cancelled transactions · {stats.finance.refundCount} processed refunds · {stats.finance.refundDecisionCount} pending refund decisions · {stats.finance.unallocatedRefunds} unallocated partial refunds</p>
-                    <p>Current server settings · Owner commission {Number((stats.commissionSettings.ownerCommissionRate * 100).toFixed(2))}% · Renter fee {Number((stats.commissionSettings.renterServiceFeeRate * 100).toFixed(2))}%</p>
-                </section>}
-                <a className="mb-5 block underline" href="/disputes">Review disputes and evidence</a>
+                <div className="mb-8 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+                    <section className="space-y-4 rounded-2xl border border-surface-200 bg-white p-5">
+                        <header>
+                            <h2 className="font-semibold">Gross platform revenue · all time</h2>
+                            <p className="mt-1 text-3xl font-bold tabular-nums">{formatINR(finance?.earned?.platformGrossRevenue)}</p>
+                            <p className="mt-1 text-sm text-surface-700">Recognized after completion and verified payment, with applicable refund adjustments.</p>
+                        </header>
+                        <dl className="grid gap-3 border-t pt-4 sm:grid-cols-2">
+                            {[
+                                ['Recognized rental value', finance?.earned?.rentalSubtotal],
+                                ['Owner commission revenue', finance?.earned?.ownerCommission],
+                                ['Renter service fee revenue', finance?.earned?.renterServiceFee],
+                                ['Historical platform fees', finance?.earned?.legacyFee],
+                                ['Deposits on paid bookings', stats.revenue ? stats.revenue[0]?.deposit ?? 0 : undefined],
+                                ['Paid booking volume', stats.revenue ? stats.revenue[0]?.total ?? 0 : undefined],
+                            ].map(([label, amount]) => <div key={label}><dt className="text-sm text-surface-700">{label}</dt><dd className="font-semibold tabular-nums">{formatINR(amount)}</dd></div>)}
+                        </dl>
+                    </section>
+                    <div className="space-y-4">
+                        <section className="space-y-3 rounded-2xl border border-surface-200 bg-white p-5">
+                            <h2 className="font-bold">Refunds and reconciliation</h2>
+                            <dl className="space-y-1 text-sm">
+                                {[
+                                    ['Confirmed refunds', formatINR(finance?.refundAmount)],
+                                    ['Processed refunds', finance?.refundCount],
+                                    ['Pending refund decisions', finance?.refundDecisionCount],
+                                    ['Unallocated partial refunds', finance?.unallocatedRefunds],
+                                    ['Payments flagged for reconciliation', stats.paymentReconciliations],
+                                    ['Cancelled transactions', finance?.cancellations],
+                                ].map(([label, value]) => <div className="flex justify-between gap-4" key={label}><dt>{label}</dt><dd className="font-semibold">{value ?? 'Unavailable'}</dd></div>)}
+                            </dl>
+                            <Link className="inline-block text-sm font-semibold underline" to="/disputes">Review disputes and evidence</Link>
+                        </section>
+                        <section className="space-y-2 rounded-2xl border border-surface-200 bg-white p-5">
+                            <h2 className="font-bold">Commission settings</h2>
+                            <p className="text-sm text-surface-700">Server rates for new bookings</p>
+                            <dl className="space-y-1 text-sm">
+                                <div className="flex justify-between gap-4"><dt>Owner commission</dt><dd>{formatRate(stats.commissionSettings?.ownerCommissionRate)}</dd></div>
+                                <div className="flex justify-between gap-4"><dt>Renter service fee</dt><dd>{formatRate(stats.commissionSettings?.renterServiceFeeRate)}</dd></div>
+                            </dl>
+                        </section>
+                    </div>
+                </div>
                 {/* Tab Navigation */}
                 <div className="flex gap-2 mb-8">
                     {tabs.map(tab => (

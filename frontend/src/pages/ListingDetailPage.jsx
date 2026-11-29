@@ -1,3 +1,6 @@
+import PriceSummary from '../components/bookings/PriceSummary';
+import { TrustPreview } from './TrustPage';
+import { formatINR, formatRentalDate } from '../lib/marketplaceFormat';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { listingsAPI, bookingsAPI, reviewsAPI } from '../api';
@@ -47,6 +50,9 @@ export default function ListingDetailPage() {
     const [appliedCoupon, setAppliedCoupon] = useState(null);
     const [quoteResult, setQuoteResult] = useState(null);
     const [quoteRefresh, refreshQuote] = useState(0);
+    const [checkoutNotice, setCheckoutNotice] = useState(null);
+    const [couponError, setCouponError] = useState(null);
+    const couponRequest = useRef(null);
     const [validatingCoupon, setValidatingCoupon] = useState(false);
     const [bookingLoading, setBookingLoading] = useState(false);
     // Tracks the human-readable phase of the booking+payment flow so the
@@ -216,29 +222,38 @@ export default function ListingDetailPage() {
             .then(({ data }) => setQuoteResult({ context: quoteContext, data }))
             .catch(error => {
                 if (!controller.signal.aborted) setQuoteResult({ context: quoteContext,
+                    blocked: error.response?.status === 409,
                     error: error.response?.data?.message || 'Could not load the price.' });
             });
         return () => controller.abort();
     }, [listing?._id, listing?.owner?._id, isAuthenticated, user?._id, startDate, endDate, appliedCoupon?.code, totalDays, quoteContext, checkoutKey]);
 
+    useEffect(() => () => couponRequest.current?.abort(), [listing?._id, startDate, endDate]);
+
     const handleApplyCoupon = async () => {
         if (!couponCode.trim() || !quote) return;
+        const controller = new AbortController();
+        couponRequest.current?.abort();
+        couponRequest.current = controller;
         setValidatingCoupon(true);
+        setCouponError(null);
         try {
             const code = couponCode.trim().toUpperCase();
-            await bookingsAPI.quote({ listingId: listing._id, startDate, endDate, couponCode: code });
-            setAppliedCoupon({ code });
-            toast.success('Coupon applied');
+            await bookingsAPI.quote({ listingId: listing._id, startDate, endDate, couponCode: code }, controller.signal);
+            if (!controller.signal.aborted) setAppliedCoupon({ code });
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Invalid coupon');
+            if (!controller.signal.aborted) setCouponError(err.response?.data?.message || 'Could not check the coupon. Try again.');
         } finally {
-            setValidatingCoupon(false);
+            if (couponRequest.current === controller) setValidatingCoupon(false);
         }
     };
 
     const changeRentalDate = (setter, value) => {
+        couponRequest.current?.abort();
         setter(value);
         setAppliedCoupon(null);
+        setCouponError(null);
+        setCheckoutNotice(null);
     };
 
     const watchDates = async () => {
@@ -305,7 +320,11 @@ export default function ListingDetailPage() {
             navigate('/bookings');
             return paymentResult;
         } catch (err) {
-            if (!createdBookingId && err.response?.status === 409) refreshQuote(value => value + 1);
+            if (!createdBookingId && err.response?.status === 409) {
+                setCheckoutNotice({ key: checkoutKey, message: 'The checkout changed. Review the updated price and availability before continuing.' });
+                refreshQuote(value => value + 1);
+                return;
+            }
             const msg = err?.response?.data?.message || err?.message || 'Booking failed';
             // Distinguish "user dismissed the payment modal" (informational)
             // from actual errors (which need a red toast).
@@ -495,8 +514,8 @@ export default function ListingDetailPage() {
                                 </div>
                                 <div className="flex-1">
                                     <h3 className="text-2xl font-black mb-2">{listing.owner?.name}</h3>
-                                    <Link className="underline" to={'/trust/' + listing.owner?._id}>Owner trust profile</Link>
-                                    <Link className="ml-3 underline" to={'/assistant?listing=' + listing._id}>Ask about this item</Link>
+                                    <TrustPreview userId={listing.owner?._id} side="owner" />
+                                    <Link className="ml-3 underline" to={'/assistant?listing=' + listing._id} state={{ contextTitle: listing.title }}>Ask about this item</Link>
                                     <div className="flex flex-wrap gap-2">
                                         {listing.owner?.isEmailVerified && (
                                             <span className="flex items-center gap-1.5 bg-blue-500/20 text-blue-300 px-3 py-1 rounded-full text-[10px] font-black uppercase border border-blue-500/30">
@@ -685,66 +704,70 @@ export default function ListingDetailPage() {
 
                 {/* Right side: Sticky Booking Card */}
                 <div className="lg:col-span-1">
-                    <div className="sticky top-32 space-y-6">
-                        <div className="bg-white rounded-[2.5rem] p-8 shadow-2xl shadow-primary-500/10 border border-surface-100">
+                    <div className="space-y-6 lg:sticky lg:top-32">
+                        <div className="rounded-3xl border border-surface-200 bg-white p-4 shadow-xl shadow-primary-500/10 sm:p-6">
                             <div className="flex items-baseline justify-between mb-8">
                                 <div>
-                                    <span className="text-4xl font-black text-surface-900">₹{listing.pricePerDay?.toLocaleString()}</span>
+                                    <span className="text-4xl font-black text-surface-900">{formatINR(listing.pricePerDay)}</span>
                                     <span className="text-surface-500 font-bold ml-1">/ day</span>
                                 </div>
                                 <div className="text-right">
                                     <p className="text-[10px] font-black text-primary-600 uppercase tracking-widest">Security Deposit</p>
-                                    <p className="text-sm font-bold text-surface-500 font-mono">₹{listing.securityDeposit?.toLocaleString() || 0}</p>
+                                    <p className="text-sm font-bold text-surface-500 font-mono">{formatINR(listing.securityDeposit)}</p>
                                 </div>
                             </div>
 
                             {!isOwner && (
                                 <div className="space-y-6">
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div id="rental-dates" className="grid scroll-mt-28 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                                         <div className="space-y-2">
-                                            <label className="text-[10px] font-black text-surface-400 uppercase tracking-tighter">Start Date</label>
+                                            <label htmlFor="pickup-date" className="text-sm font-semibold text-surface-800">Pickup date</label>
                                             <input
                                                 type="date"
+                                                id="pickup-date"
                                                 value={startDate}
                                                 min={format(new Date(), 'yyyy-MM-dd')}
                                                 onChange={(e) => changeRentalDate(setStartDate, e.target.value)}
-                                                className="w-full bg-surface-50 border border-surface-200 rounded-2xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                                                className="w-full bg-surface-50 border border-surface-200 rounded-xl px-2 py-3 text-sm font-semibold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
                                             />
                                         </div>
                                         <div className="space-y-2">
-                                            <label className="text-[10px] font-black text-surface-400 uppercase tracking-tighter">End Date</label>
+                                            <label htmlFor="return-date" className="text-sm font-semibold text-surface-800">Return date</label>
                                             <input
                                                 type="date"
+                                                id="return-date"
                                                 value={endDate}
                                                 min={startDate || format(new Date(), 'yyyy-MM-dd')}
                                                 onChange={(e) => changeRentalDate(setEndDate, e.target.value)}
-                                                className="w-full bg-surface-50 border border-surface-200 rounded-2xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                                                className="w-full bg-surface-50 border border-surface-200 rounded-xl px-2 py-3 text-sm font-semibold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
                                             />
                                         </div>
                                     </div>
 
                                     {/* Coupon Section */}
                                     <div className="p-4 bg-primary-50/50 rounded-3xl border border-primary-100/50">
-                                        <label className="text-[10px] font-black text-primary-600 uppercase tracking-widest block mb-3">Have a discount code?</label>
+                                        <label htmlFor="checkout-coupon" className="mb-2 block text-sm font-semibold text-primary-800">Discount code</label>
                                         <div className="flex gap-2">
                                             <div className="relative flex-1">
                                                 <Ticket className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-primary-400" />
                                                 <input
                                                     type="text"
+                                                    id="checkout-coupon"
+                                                    aria-describedby={couponError ? 'checkout-coupon-error' : undefined}
                                                     value={couponCode}
-                                                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                                                    onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError(null); }}
                                                     placeholder="WELCOME20"
-                                                    disabled={appliedCoupon}
+                                                    disabled={Boolean(appliedCoupon) || validatingCoupon}
                                                     className="w-full pl-10 pr-4 py-2.5 bg-white border border-primary-200 rounded-xl text-xs font-bold uppercase placeholder:text-surface-300 outline-none focus:ring-2 focus:ring-primary-500"
                                                 />
                                             </div>
                                             {!appliedCoupon ? (
                                                 <button
                                                     onClick={handleApplyCoupon}
-                                                    disabled={validatingCoupon || !couponCode || !subtotal}
+                                                    disabled={validatingCoupon || !couponCode.trim() || !quote || bookingLoading}
                                                     className="bg-primary-600 text-white px-4 rounded-xl text-[10px] font-black uppercase hover:bg-primary-700 disabled:opacity-50 transition-colors"
                                                 >
-                                                    {validatingCoupon ? '...' : 'Apply'}
+                                                    {validatingCoupon ? 'Checking…' : 'Apply'}
                                                 </button>
                                             ) : (
                                                 <button onClick={() => { setAppliedCoupon(null); }} className="text-red-500 text-[10px] font-bold underline">Remove</button>
@@ -752,30 +775,31 @@ export default function ListingDetailPage() {
                                         </div>
                                     </div>
 
-                                    {totalDays > 0 && isAuthenticated && !quote && (
-                                        <p role="status" className="text-sm">{quoteError || 'Checking price and availability…'}</p>
-                                    )}
-                                    {quote && (
-                                        <dl className="space-y-2 border-t pt-4 text-sm">
-                                            {[
-                                                ['Rental subtotal', quote.pricing.rentalSubtotal],
-                                                ['Renter service fee (' + Number((quote.pricing.renterServiceFeeRate * 100).toFixed(2)) + '%)', quote.pricing.renterServiceFee],
-                                                ['Refundable security deposit', quote.pricing.securityDeposit],
-                                                ...(quote.pricing.couponDiscount ? [['Coupon discount', -quote.pricing.couponDiscount]] : []),
-                                                ...(quote.pricing.referralCredit ? [['Referral credit', -quote.pricing.referralCredit]] : []),
-                                                ['Total payable', quote.pricing.totalAmount],
-                                            ].map(([label, amount]) => (
-                                                <div className="flex justify-between" key={label}><dt>{label}</dt><dd>₹{amount.toLocaleString('en-IN')}</dd></div>
-                                            ))}
-                                        </dl>
-                                    )}
-                                    {startDate && endDate && (
+                                    {couponError && <p id="checkout-coupon-error" role="alert" className="text-sm text-red-700">{couponError}</p>}
+                                    {checkoutNotice?.key === checkoutKey && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{checkoutNotice.message}</p>}
+                                    {totalDays > 0 ? (
+                                        <section aria-label="Checkout quote" className="space-y-3" aria-busy={isAuthenticated && !quote && !quoteError}>
+                                            <div>
+                                                <h3 className="font-semibold text-surface-950">{listing.title}</h3>
+                                                <p className="text-sm text-surface-700">{formatRentalDate(startDate)} – {formatRentalDate(endDate)} · {totalDays} {totalDays === 1 ? 'day' : 'days'}</p>
+                                            </div>
+                                            {quote ? <PriceSummary pricing={quote.pricing} /> : isAuthenticated ? (
+                                                <div role="status" className="rounded-lg border border-surface-200 p-3 text-sm">
+                                                    <p>{quoteError || 'Checking price and availability…'}</p>
+                                                    {quoteError && (quoteResult.blocked ? <a className="underline" href="#rental-dates">Edit rental dates</a>
+                                                        : <button type="button" className="underline" onClick={() => refreshQuote(value => value + 1)}>Retry quote</button>)}
+                                                </div>
+                                            ) : <p className="text-sm text-surface-700">Sign in to check availability and see your total.</p>}
+                                        </section>
+                                    ) : <p className="text-sm text-surface-700">Choose pickup and return dates to see your quote.</p>}
+                                    {startDate && endDate && totalDays === 0 && <p className="text-sm text-red-700" role="status">Return date must be after pickup.</p>}
+                                    {startDate && endDate && totalDays > 0 && (
                                         <button type="button" onClick={watchDates} className="block mx-auto mb-3 text-sm underline">Notify me when these dates become available</button>
                                     )}
 
                                     <button
                                         onClick={handleBook}
-                                        disabled={bookingLoading || !listing.availability?.isAvailable || (isAuthenticated && !quote)}
+                                        disabled={bookingLoading || !listing.availability?.isAvailable || (isAuthenticated && (!quote || validatingCoupon))}
                                         className="w-full bg-primary-600 text-white py-5 rounded-[2rem] font-black text-xl flex items-center justify-center gap-3 hover:bg-primary-700 transition-all shadow-2xl shadow-primary-500/40 disabled:opacity-50 group"
                                     >
                                         {bookingLoading ? (
@@ -783,7 +807,7 @@ export default function ListingDetailPage() {
                                         ) : (
                                             <Zap className="w-6 h-6 group-hover:scale-110 transition-transform" />
                                         )}
-                                        {bookingLoading ? (bookingPhase || 'Processing…') : 'Reserve & Pay Now'}
+                                        {bookingLoading ? (bookingPhase || 'Processing…') : isAuthenticated ? 'Reserve and pay' : 'Sign in to reserve'}
                                     </button>
 
                                     {/* Secure-payment hint shown above the existing "won't be charged yet" line */}

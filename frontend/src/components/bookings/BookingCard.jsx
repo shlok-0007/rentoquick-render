@@ -1,3 +1,6 @@
+import PriceSummary from './PriceSummary';
+import { TrustPreview } from '../../pages/TrustPage';
+import { formatINR } from '../../lib/marketplaceFormat';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import BookingHandover from './BookingHandover';
@@ -166,8 +169,9 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                         )}
                     </div>
 
+                    <TrustPreview userId={isOwner ? booking.renter?._id : booking.owner?._id} side={isOwner ? 'renter' : 'owner'} compact />
                     <div className="flex items-center justify-between mt-3">
-                        <span className="font-bold text-surface-950">₹{booking.pricing?.totalAmount?.toLocaleString()}</span>
+                        <span className="font-bold text-surface-950">{formatINR(booking.pricing?.totalAmount)}</span>
                         <button onClick={() => setExpanded(!expanded)} className="flex items-center gap-1 text-xs font-bold text-surface-700 hover:text-primary-500 transition-colors">
                             {expanded ? <><ChevronUp className="w-3.5 h-3.5" /> Less</> : <><ChevronDown className="w-3.5 h-3.5" /> Details</>}
                         </button>
@@ -178,38 +182,13 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
             {/* Expanded details */}
             {expanded && (
                 <div className="border-t border-primary-500/10 p-5 space-y-4 bg-primary-500/5">
-                    {/* Pricing breakdown */}
-                    <div className="glass rounded-xl p-4 space-y-2 text-sm border-white/50 bg-white/40">
-                        <p className="font-bold text-surface-950 mb-2">Price Breakdown</p>
-                        <div className="flex justify-between text-surface-800 font-medium">
-                            <span>Rental subtotal</span>
-                            <span>₹{booking.pricing?.subtotal?.toLocaleString()}</span>
-                        </div>
-                        {booking.pricing?.securityDeposit > 0 && (
-                            <div className="flex justify-between text-surface-700 font-medium">
-                                <span>Refundable security deposit</span><span>₹{booking.pricing.securityDeposit.toLocaleString()}</span>
-                            </div>
-                        )}
-                        <div className="flex justify-between text-surface-700 font-medium">
-                            <span>{booking.pricing?.version ? 'Renter service fee (' + Number((booking.pricing.renterServiceFeeRate * 100).toFixed(2)) + '%)' : 'Historical platform fee'}</span><span>₹{booking.pricing?.platformFee?.toLocaleString()}</span>
-                        </div>
-                        <div className="flex justify-between font-bold text-surface-950 border-t border-primary-500/10 pt-2">
-                            <span>Total</span><span>₹{booking.pricing?.totalAmount?.toLocaleString()}</span>
-                        </div>
-                        {booking.discount > 0 && <p>Discounts and credits ₹{booking.discount.toLocaleString()}</p>}
-                        {isOwner && (booking.pricing?.version ? <>
-                            <p>Owner commission ({Number((booking.pricing.ownerCommissionRate * 100).toFixed(2))}%) · ₹{booking.pricing.ownerCommission.toLocaleString()}</p>
-                            <p>Booked owner net · ₹{booking.pricing.ownerNetEarnings.toLocaleString()}</p>
-                        </> : <p>Historical owner share unavailable</p>)}
-                        {isOwner && booking.paymentDetails?.paymentId && (
-                            <p className="break-all">Payment reference {booking.paymentDetails.paymentId}</p>
-                        )}
+                    <PriceSummary pricing={booking.pricing} discount={booking.discount} owner={isOwner} extension={Boolean(booking.extensionOf)} />
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <p className="font-semibold">Payment · {booking.paymentStatus?.replaceAll('_', ' ') || 'Unavailable'}</p>
+                        <Link className="underline" to={'/assistant?booking=' + booking._id} state={{ contextTitle: booking.listing?.title }}>Ask about this booking</Link>
                     </div>
+                    {isOwner && booking.paymentDetails?.paymentId && <p className="break-all text-xs text-surface-700">Payment reference {booking.paymentDetails.paymentId}</p>}
 
-                    <div className="flex gap-4 text-sm">
-                        <Link className="underline" to={'/trust/' + (isOwner ? booking.renter?._id : booking.owner?._id)}>Counterparty trust profile</Link>
-                        <Link className="underline" to={'/assistant?booking=' + booking._id}>Ask about this booking</Link>
-                    </div>
                     {(!booking.extensionOf && (['paid', 'partially_refunded'].includes(booking.paymentStatus) || booking.conditionReports?.length)) && (
                         <BookingHandover booking={booking} userId={user?._id} onUpdate={onUpdate} />
                     )}
@@ -239,20 +218,19 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                                 onUpdate?.();
                             } catch (error) {
                                 setExtensionQuote(null);
-                                if (error.response?.status === 409) setExtensionQuote(null);
                                 toast.error(error.response?.data?.message || 'Could not request extension');
                             } finally { setRequesting(false); }
                         }}>
                             <label className="text-sm">New return date
-                                <input type="date" value={extensionDate} required
+                                <input type="date" value={extensionDate} required disabled={requesting}
                                     onChange={e => { setExtensionDate(e.target.value); setExtensionQuote(null); }} className="block" />
                             </label>
                             <button type="submit" disabled={requesting} className="underline">
-                                {extensionQuote === null ? 'Check extension price' : 'Request extension for ₹' + extensionQuote.pricing.totalAmount.toLocaleString()}
+                                {extensionQuote === null ? 'Check extension price' : 'Request extension for ' + formatINR(extensionQuote.pricing.totalAmount)}
                             </button>
                         </form>
                     )}
-                    {extensionQuote && <p className="text-sm">Extension subtotal ₹{extensionQuote.pricing.rentalSubtotal.toLocaleString('en-IN')} · Renter fee ₹{extensionQuote.pricing.renterServiceFee.toLocaleString('en-IN')} · Additional deposit ₹0</p>}
+                    {extensionQuote && <PriceSummary pricing={extensionQuote.pricing} extension />}
 
                     {/* Actions for owner */}
                     {isOwner && booking.status === 'pending' && (
@@ -312,7 +290,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                                     <span className="relative z-10">Opening payment…</span>
                                 </>
                             ) : (
-                                <span className="relative z-10">💳 Pay Now ₹{booking.pricing?.totalAmount?.toLocaleString()}</span>
+                                <span className="relative z-10">Pay now · {formatINR(booking.pricing?.totalAmount)}</span>
                             )}
                         </button>
                     )}

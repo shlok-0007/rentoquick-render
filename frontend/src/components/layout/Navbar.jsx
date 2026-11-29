@@ -6,7 +6,7 @@ import { messagesAPI } from '../../api';
 import {
     Menu, X, Search, Bell, ChevronDown, LogOut,
     User, Package, BookOpen, Heart, Plus, MessageSquare, ShieldAlert, BarChart3,
-    Gavel, Bookmark, Zap,
+    Gavel, Bookmark, Zap, Bot,
 } from 'lucide-react';
 
 const navLinks = [
@@ -137,6 +137,11 @@ export default function Navbar() {
                             </a>
                         ))}
 
+                        {isAuthenticated && <Link to="/assistant" aria-label="Rental assistant" title="Rental assistant"
+                            aria-current={location.pathname === '/assistant' ? 'page' : undefined}
+                            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-surface-800 hover:bg-primary-50 hover:text-primary-700">
+                            <Bot className="size-5 shrink-0" aria-hidden="true" /><span className="hidden xl:inline">Rental assistant</span>
+                        </Link>}
                         <div className="w-px h-6 bg-primary-500/10 mx-2" />
 
                         {isAuthenticated ? (
@@ -235,7 +240,6 @@ export default function Navbar() {
                                                     { to: '/messages', icon: MessageSquare, label: t('common.messages'), badge: unreadMsgCount },
                                                     { to: '/saved-searches', icon: Bookmark, label: 'Saved Searches' },
                                                     { to: '/disputes', icon: Gavel, label: 'Resolution Center' },
-                                                    { to: '/assistant', icon: BarChart3, label: 'Rental Assistant' },
                                                     { to: '/analytics', icon: BarChart3, label: 'Analytics' },
                                                     { to: '/wishlist', icon: Heart, label: 'Wishlist' },
                                                 ].map(({ to, icon: Icon, label, badge }) => (
@@ -316,7 +320,7 @@ export default function Navbar() {
                                 <button onClick={() => handleAuthRequired('/listings/new')} className="btn-coral w-full px-3 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 justify-center">
                                     <Plus className="w-4 h-4" /> List an Item
                                 </button>
-                                <Link to="/assistant" className="block px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-primary-500/5">Rental Assistant</Link>
+                                <Link to="/assistant" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-primary-500/5"><Bot className="size-4" aria-hidden="true" />Rental assistant</Link>
                                 <Link to="/profile" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">Profile</Link>
                                 <Link to="/my-listings" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">My Listings</Link>
                                 <Link to="/bookings" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">My Bookings</Link>

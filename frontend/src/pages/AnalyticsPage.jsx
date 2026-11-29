@@ -1,3 +1,4 @@
+import { formatINR, formatRate } from '../lib/marketplaceFormat';
 import { useState, useEffect } from 'react';
 import { analyticsAPI } from '../api';
 import { TrendingUp, DollarSign, Package, Calendar, ArrowUpRight, Star, Eye, BarChart3 } from 'lucide-react';
@@ -37,21 +38,24 @@ export default function AnalyticsPage() {
             .finally(() => setLoading(false));
     }, [loadAttempt]);
 
-    if (loading) return <div className="min-h-screen flex items-center justify-center bg-surface-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500" /></div>;
+    if (loading) return <div className="min-h-screen flex items-center justify-center bg-surface-50"><p role="status">Loading owner analytics…</p></div>;
 
-    if (!stats) return <button className="m-8" onClick={() => { setLoading(true); setLoadAttempt(attempt => attempt + 1); }}>Retry loading analytics</button>;
+    if (!stats) return <div className="mx-auto max-w-6xl space-y-2 p-6"><p role="alert">Could not load owner analytics.</p><button className="underline" onClick={() => { setLoading(true); setLoadAttempt(attempt => attempt + 1); }}>Retry</button></div>;
 
-    const totalEarnings = stats.totalEarnings || 0;
-    const monthlyRevenue = stats.monthlyRevenueData?.find(row => row._id === new Date().toISOString().slice(0, 7))?.revenue || 0;
+    const finance = stats.finance;
+    const currentMonth = stats.monthlyRevenueData?.find(row => row._id === new Date().toISOString().slice(0, 7));
+    const monthlyRevenue = stats.monthlyRevenueData ? currentMonth?.revenue ?? 0 : undefined;
     const monthlyData = stats.monthlyRevenueData || [];
     const topListings = stats.topListings || [];
     const bookingTrends = stats.bookingTrends || [];
     const acceptanceRate = stats.acceptanceRate || 0;
 
     const cards = [
-        { label: 'Completed net earnings', value: `₹${totalEarnings.toLocaleString()}`, icon: DollarSign, color: 'text-emerald-500', bg: 'bg-emerald-50' },
-        { label: 'Completed this month (UTC)', value: `₹${monthlyRevenue.toLocaleString()}`, icon: TrendingUp, color: 'text-blue-500', bg: 'bg-blue-50' },
-        { label: 'Active Rentals', value: stats.activeRentals || 0, icon: Calendar, color: 'text-amber-500', bg: 'bg-amber-50' },
+        { label: 'Completed net earnings · all time', value: formatINR(stats.totalEarnings), icon: DollarSign, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+        { label: 'Completed net · this month (UTC)', value: formatINR(monthlyRevenue), icon: TrendingUp, color: 'text-blue-500', bg: 'bg-blue-50' },
+        { label: 'Pending net estimate · all time', value: formatINR(finance?.pending?.ownerNetEarnings), icon: Calendar, color: 'text-amber-600', bg: 'bg-amber-50' },
+        { label: 'Pending net estimate · this month (UTC)', value: formatINR(stats.monthlyRevenueData ? currentMonth?.pending ?? 0 : undefined), icon: Calendar, color: 'text-amber-600', bg: 'bg-amber-50' },
+        { label: 'Active rentals', value: stats.activeRentals || 0, icon: Calendar, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Your Listings', value: stats.totalListings || 0, icon: Package, color: 'text-purple-500', bg: 'bg-purple-50' },
     ];
 
@@ -61,7 +65,7 @@ export default function AnalyticsPage() {
     const getMonthLabel = (dateStr) => {
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const [, month] = dateStr.split('-');
-        return months[parseInt(month) - 1] || dateStr;
+        return months[parseInt(month) - 1] ? months[parseInt(month) - 1] + ' ' + dateStr.slice(0, 4) : dateStr;
     };
 
     return (
@@ -72,23 +76,8 @@ export default function AnalyticsPage() {
                     <p className="text-surface-700 font-medium mt-2">Track your rental performance and maximize your earnings.</p>
                 </header>
 
-                {stats.finance && <section className="mb-6 space-y-2 rounded-xl border p-4">
-                    <h2 className="font-bold">Owner earnings breakdown</h2>
-                    <p>All-time completed rental subtotal ₹{stats.finance.earned.rentalSubtotal.toLocaleString('en-IN')}</p>
-                    <p>Recorded owner commission ₹{stats.finance.earned.ownerCommission.toLocaleString('en-IN')} · New bookings {Number((stats.commissionSettings.ownerCommissionRate * 100).toFixed(2))}%</p>
-                    <p>Pending net estimate ₹{stats.finance.pending.ownerNetEarnings.toLocaleString('en-IN')}</p>
-                    <p>Pending net estimate this UTC month ₹{(monthlyData.find(row => row._id === new Date().toISOString().slice(0, 7))?.pending || 0).toLocaleString('en-IN')}</p>
-                    {stats.finance.unknownLegacySplits > 0 && <p>{stats.finance.unknownLegacySplits} historical transactions have an unavailable owner split.</p>}
-                </section>}
-                <form onSubmit={downloadStatement} className="flex flex-wrap gap-4 items-end mb-8">
-                    <label>Statement month
-                        <input type="month" required value={statementMonth} onChange={e => setStatementMonth(e.target.value)} className="block" />
-                    </label>
-                    <button type="submit" disabled={exporting} className="btn-primary px-4 py-2 rounded-xl">Download booking statement</button>
-                    <p className="w-full text-sm">Includes recorded booking charges and refund status.</p>
-                </form>
-                {/* Stats Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+                <h2 className="mb-4 text-xl font-bold">Net earnings and rental activity</h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-6">
                     {cards.map((c, i) => (
                         <div key={i} className="glass rounded-3xl p-6 border-white/50 shadow-xl overflow-hidden hover:translate-y-[-4px] transition-transform">
                             <div className={`w-12 h-12 rounded-2xl ${c.bg} flex items-center justify-center mb-4`}>
@@ -100,43 +89,51 @@ export default function AnalyticsPage() {
                     ))}
                 </div>
 
+                <section className="mb-8 grid gap-6 rounded-2xl border border-surface-200 bg-white p-4 sm:p-6 lg:grid-cols-2">
+                    <div className="space-y-3">
+                        <h2 className="font-bold">Completed rental breakdown · all time</h2>
+                        <dl className="space-y-2 text-sm">
+                            <div className="flex justify-between gap-3"><dt>Rental subtotal</dt><dd>{formatINR(finance?.earned?.rentalSubtotal)}</dd></div>
+                            <div className="flex justify-between gap-3"><dt>Recorded owner commission</dt><dd>{formatINR(finance?.earned?.ownerCommission)}</dd></div>
+                        </dl>
+                        <p className="text-sm text-surface-700">Owner commission on new bookings · {formatRate(stats.commissionSettings?.ownerCommissionRate)}</p>
+                        {finance?.unknownLegacySplits > 0 && <p className="text-sm text-surface-700">{finance.unknownLegacySplits} historical transactions have an unavailable owner split.</p>}
+                    </div>
+                    <form onSubmit={downloadStatement} className="space-y-2">
+                        <label className="block text-sm font-semibold">Statement month (UTC)
+                            <input type="month" required value={statementMonth} onChange={e => setStatementMonth(e.target.value)} className="mt-1 block max-w-full rounded-lg border p-2" />
+                        </label>
+                        <button type="submit" disabled={exporting} className="btn-primary rounded-xl px-4 py-2">{exporting ? 'Downloading…' : 'Download CSV statement'}</button>
+                        <p className="text-sm text-surface-700">Includes recorded booking charges and refund status.</p>
+                    </form>
+                </section>
+
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
                     {/* Revenue Chart */}
                     <div className="lg:col-span-2 glass rounded-3xl p-8 border-white/50 shadow-xl bg-gradient-to-tr from-white to-primary-500/5">
                         <div className="flex items-center justify-between mb-8">
                             <h3 className="font-bold text-xl text-surface-950 flex items-center gap-2">
-                                <BarChart3 className="w-5 h-5 text-primary-500" /> Payments collected (last 6 months)
+                                <BarChart3 className="w-5 h-5 text-primary-500" /> Completed net earnings by month
                             </h3>
                             <span className="text-xs font-bold text-primary-500 bg-white px-3 py-1.5 rounded-full border border-primary-500/10 shadow-sm">Monthly</span>
                         </div>
                         {monthlyData.length > 0 ? (
-                            <>
-                                <div className="h-64 flex items-end gap-3 px-4">
-                                    {monthlyData.map((d, i) => (
-                                        <div key={i} className="flex-1 flex flex-col items-center gap-2">
-                                            <span className="text-[10px] font-bold text-surface-700">₹{(d.revenue / 1000).toFixed(1)}k</span>
-                                            <div
-                                                className="w-full bg-gradient-to-t from-primary-500 to-primary-300 rounded-t-lg hover:from-primary-600 hover:to-primary-400 transition-all cursor-help relative group"
-                                                style={{ height: `${Math.max((d.revenue / maxRevenue) * 100, 5)}%` }}
-                                            >
-                                                <div className="absolute opacity-0 group-hover:opacity-100 bottom-full mb-2 left-1/2 -translate-x-1/2 bg-surface-950 text-white text-[10px] font-bold py-1 px-2 rounded whitespace-nowrap z-20 shadow-xl pointer-events-none">
-                                                    ₹{d.revenue.toLocaleString()} ({d.count} bookings)
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                                <div className="flex justify-between mt-4 px-4 text-[10px] font-bold text-surface-700 uppercase tracking-widest">
-                                    {monthlyData.map((d, i) => (
-                                        <span key={i}>{getMonthLabel(d._id)}</span>
-                                    ))}
-                                </div>
-                            </>
+                            <ul className="space-y-4" aria-label="Completed net earnings by UTC month">
+                                {monthlyData.map(entry => <li key={entry._id}>
+                                    <div className="flex flex-wrap justify-between gap-2 text-sm">
+                                        <span>{getMonthLabel(entry._id)}</span>
+                                        <span className="font-semibold">{formatINR(entry.revenue)} · {entry.count} {entry.count === 1 ? 'booking' : 'bookings'}</span>
+                                    </div>
+                                    <div className="mt-1 h-2 rounded-full bg-surface-100" aria-hidden="true">
+                                        <div className="h-full rounded-full bg-primary-600" style={{ width: Math.max(entry.revenue, 0) / maxRevenue * 100 + '%' }} />
+                                    </div>
+                                </li>)}
+                            </ul>
                         ) : (
                             <div className="h-64 flex items-center justify-center text-surface-700 font-medium">
                                 <div className="text-center">
                                     <BarChart3 className="w-12 h-12 text-surface-300 mx-auto mb-3" />
-                                    <p>No revenue data yet. Start accepting bookings to see trends.</p>
+                                    <p>No completed earnings history yet.</p>
                                 </div>
                             </div>
                         )}

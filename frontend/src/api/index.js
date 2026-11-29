@@ -73,8 +73,8 @@ export const listingsAPI = {
 
 // ──── Bookings ────────────────────────────────────────
 export const marketplaceAPI = { policies: signal => api.get('/policies', { signal }) };
-export const trustAPI = { get: id => api.get('/trust/' + id) };
-export const assistantAPI = { ask: data => api.post('/assistant', data, { timeout: 50000 }) };
+export const trustAPI = { get: (id, signal) => api.get('/trust/' + id, { signal }) };
+export const assistantAPI = { ask: (data, signal) => api.post('/assistant', data, { timeout: 50000, signal }) };
 
 export const bookingsAPI = {
     quote: (data, signal) => api.post('/bookings/quote', data, { signal }),
@@ -85,8 +85,8 @@ export const bookingsAPI = {
     quoteExtension: (id, endDate) => api.post(`/bookings/${id}/extensions`, { endDate, quoteOnly: true }),
     requestExtension: (id, endDate, pricing, quoteKey) => api.post(`/bookings/${id}/extensions`, { endDate, quotedAmount: pricing.totalAmount, quoteKey }),
     watchAvailability: (data) => api.post('/bookings/availability-alert', data),
-    addConditionReport: (id, data) => api.post(`/bookings/${id}/condition`, data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+    addConditionReport: (id, data, onUploadProgress) => api.post(`/bookings/${id}/condition`, data, {
+        headers: { 'Content-Type': 'multipart/form-data' }, onUploadProgress,
     }),
     acknowledgeCondition: (id, reportId) => api.post(`/bookings/${id}/condition/${reportId}/acknowledge`),
     create: (data) => api.post('/bookings', data),

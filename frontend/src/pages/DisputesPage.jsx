@@ -1,5 +1,5 @@
 import { ConditionPhotos } from '../components/bookings/BookingHandover';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { disputesAPI, adminAPI } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { AlertCircle, Clock, CheckCircle2, MessageSquare, Plus, Loader2, ChevronRight, Gavel } from 'lucide-react';
@@ -15,20 +15,19 @@ export default function DisputesPage() {
 
     const { user } = useAuth();
 
-    useEffect(() => {
-        fetchDisputes();
-    }, []);
-
-    const fetchDisputes = async () => {
+    const isAdmin = user?.role === 'admin';
+    const fetchDisputes = useCallback(async () => {
         try {
-            const res = await (user?.role === 'admin' ? disputesAPI.getAll() : disputesAPI.getMy());
+            const res = await (isAdmin ? disputesAPI.getAll() : disputesAPI.getMy());
             setDisputes(res.data.disputes);
         } catch {
             toast.error('Failed to fetch disputes');
         } finally {
             setLoading(false);
         }
-    };
+    }, [isAdmin]);
+
+    useEffect(() => { fetchDisputes(); }, [fetchDisputes]);
 
     async function submitAdminAction(event, action) {
         event.preventDefault();
@@ -164,6 +163,7 @@ export default function DisputesPage() {
                                     "{selectedDispute.description}"
                                 </div>
 
+                                <h3 className="font-bold">Pickup and return evidence</h3>
                                 <ConditionPhotos bookingId={selectedDispute.booking?._id} reports={selectedDispute.booking?.conditionReports} />
                                 {(selectedDispute.responses || []).map((resp, i) => (
                                     <div key={i} className={`flex flex-col ${resp.user._id === user._id ? 'items-end' : 'items-start'}`}>

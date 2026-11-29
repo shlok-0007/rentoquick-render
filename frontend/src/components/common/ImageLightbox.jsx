@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { X, ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react';
 
 /**
@@ -16,6 +16,13 @@ import { X, ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react';
  *   onIndex   — (newIndex: number) => void
  */
 export default function ImageLightbox({ images, index, onClose, onIndex }) {
+    const closeButton = useRef(null);
+    const dialog = useRef(null);
+    useEffect(() => {
+        const previousFocus = document.activeElement;
+        closeButton.current?.focus();
+        return () => previousFocus?.focus();
+    }, []);
     const total = images?.length || 0;
     const current = images?.[index];
 
@@ -32,7 +39,13 @@ export default function ImageLightbox({ images, index, onClose, onIndex }) {
     // Keyboard navigation
     useEffect(() => {
         const handler = (e) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Tab') {
+                const controls = dialog.current?.querySelectorAll('button');
+                const first = controls?.[0];
+                const last = controls?.[controls.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+                if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+            } else if (e.key === 'Escape') onClose();
             else if (e.key === 'ArrowLeft') goPrev();
             else if (e.key === 'ArrowRight') goNext();
         };
@@ -52,6 +65,7 @@ export default function ImageLightbox({ images, index, onClose, onIndex }) {
 
     return (
         <div
+            role="dialog" aria-modal="true" aria-label="Image viewer" ref={dialog}
             className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]"
             onClick={onClose}
         >
@@ -59,7 +73,8 @@ export default function ImageLightbox({ images, index, onClose, onIndex }) {
             <button
                 onClick={(e) => { e.stopPropagation(); onClose(); }}
                 className="absolute top-5 right-5 w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors z-10"
-                aria-label="Close"
+                ref={closeButton}
+                aria-label="Close image viewer"
             >
                 <X className="w-6 h-6" />
             </button>
