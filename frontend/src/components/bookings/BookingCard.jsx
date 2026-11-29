@@ -80,7 +80,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
         }
         try {
             setDisputeLoading(true);
-            await disputesAPI.create({
+            await disputesAPI.raise({
                 bookingId: booking._id,
                 reason: disputeForm.reason,
                 description: disputeForm.description,
@@ -187,21 +187,30 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                         </div>
                         {booking.pricing?.securityDeposit > 0 && (
                             <div className="flex justify-between text-surface-700 font-medium">
-                                <span>Security Deposit</span><span>₹{booking.pricing.securityDeposit.toLocaleString()}</span>
+                                <span>Refundable security deposit</span><span>₹{booking.pricing.securityDeposit.toLocaleString()}</span>
                             </div>
                         )}
                         <div className="flex justify-between text-surface-700 font-medium">
-                            <span>Platform Fee</span><span>₹{booking.pricing?.platformFee?.toLocaleString()}</span>
+                            <span>{booking.pricing?.version ? 'Renter service fee (' + Number((booking.pricing.renterServiceFeeRate * 100).toFixed(2)) + '%)' : 'Historical platform fee'}</span><span>₹{booking.pricing?.platformFee?.toLocaleString()}</span>
                         </div>
                         <div className="flex justify-between font-bold text-surface-950 border-t border-primary-500/10 pt-2">
                             <span>Total</span><span>₹{booking.pricing?.totalAmount?.toLocaleString()}</span>
                         </div>
+                        {booking.discount > 0 && <p>Discounts and credits ₹{booking.discount.toLocaleString()}</p>}
+                        {isOwner && (booking.pricing?.version ? <>
+                            <p>Owner commission ({Number((booking.pricing.ownerCommissionRate * 100).toFixed(2))}%) · ₹{booking.pricing.ownerCommission.toLocaleString()}</p>
+                            <p>Booked owner net · ₹{booking.pricing.ownerNetEarnings.toLocaleString()}</p>
+                        </> : <p>Historical owner share unavailable</p>)}
                         {isOwner && booking.paymentDetails?.paymentId && (
                             <p className="break-all">Payment reference {booking.paymentDetails.paymentId}</p>
                         )}
                     </div>
 
-                    {booking.paymentStatus === 'paid' && !booking.extensionOf && (
+                    <div className="flex gap-4 text-sm">
+                        <Link className="underline" to={'/trust/' + (isOwner ? booking.renter?._id : booking.owner?._id)}>Counterparty trust profile</Link>
+                        <Link className="underline" to={'/assistant?booking=' + booking._id}>Ask about this booking</Link>
+                    </div>
+                    {(!booking.extensionOf && (['paid', 'partially_refunded'].includes(booking.paymentStatus) || booking.conditionReports?.length)) && (
                         <BookingHandover booking={booking} userId={user?._id} onUpdate={onUpdate} />
                     )}
                     {isOwner && booking.extensionOf && booking.status === 'extension_requested' && (
@@ -220,16 +229,17 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                             try {
                                 if (extensionQuote === null) {
                                     const { data } = await bookingsAPI.quoteExtension(booking._id, extensionDate);
-                                    setExtensionQuote(data.pricing.totalAmount);
+                                    setExtensionQuote(data);
                                     return;
                                 }
-                                const { data } = await bookingsAPI.requestExtension(booking._id, extensionDate, extensionQuote);
+                                const { data } = await bookingsAPI.requestExtension(booking._id, extensionDate, extensionQuote.pricing, extensionQuote.quoteKey);
                                 toast.success('Extension requested. Additional charge ₹' + data.booking.pricing.totalAmount);
                                 setExtensionDate('');
                                 setExtensionQuote(null);
                                 onUpdate?.();
                             } catch (error) {
                                 setExtensionQuote(null);
+                                if (error.response?.status === 409) setExtensionQuote(null);
                                 toast.error(error.response?.data?.message || 'Could not request extension');
                             } finally { setRequesting(false); }
                         }}>
@@ -238,10 +248,12 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                                     onChange={e => { setExtensionDate(e.target.value); setExtensionQuote(null); }} className="block" />
                             </label>
                             <button type="submit" disabled={requesting} className="underline">
-                                {extensionQuote === null ? 'Check extension price' : 'Request extension for ₹' + extensionQuote.toLocaleString()}
+                                {extensionQuote === null ? 'Check extension price' : 'Request extension for ₹' + extensionQuote.pricing.totalAmount.toLocaleString()}
                             </button>
                         </form>
                     )}
+                    {extensionQuote && <p className="text-sm">Extension subtotal ₹{extensionQuote.pricing.rentalSubtotal.toLocaleString('en-IN')} · Renter fee ₹{extensionQuote.pricing.renterServiceFee.toLocaleString('en-IN')} · Additional deposit ₹0</p>}
+
                     {/* Actions for owner */}
                     {isOwner && booking.status === 'pending' && (
                         <div className="flex gap-3">
@@ -260,10 +272,30 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                     )}
                     {isOwner && booking.status === 'active' && (
                         <button onClick={() => handleAction('completed', 'Item returned successfully')} disabled={!!actionLoading} className="w-full py-2.5 rounded-xl bg-primary-100 border border-primary-500/20 text-primary-900 text-sm font-bold hover:bg-primary-200 transition-all shadow-sm">
-                            {actionLoading === 'completed' ? '...' : '✅ Mark Completed'}
+                            {actionLoading === 'completed' ? '...' : 'Confirm item returned'}
                         </button>
                     )}
 
+                    {isOwner && booking.status === 'completed' && !booking.hasReview && (
+                        <form className="flex flex-wrap gap-2" onSubmit={async event => {
+                            event.preventDefault();
+                            const data = new FormData(event.currentTarget);
+                            setReviewLoading(true);
+                            try {
+                                await reviewsAPI.create({ bookingId: booking._id, type: 'renter', rating: Number(data.get('rating')), comment: data.get('comment') });
+                                toast.success('Renter review submitted');
+                                onUpdate?.();
+                            } catch (error) {
+                                toast.error(error.response?.data?.message || 'Could not save review');
+                            } finally { setReviewLoading(false); }
+                        }}>
+                            <label>Renter rating <select className="border rounded" name="rating" defaultValue="5">
+                                {[5, 4, 3, 2, 1].map(value => <option key={value}>{value}</option>)}
+                            </select></label>
+                            <input className="border rounded px-2" name="comment" aria-label="Renter review" placeholder="Optional comment" maxLength={1000} />
+                            <button className="underline" disabled={reviewLoading}>Submit renter review</button>
+                        </form>
+                    )}
                     {/* Raise Dispute button for completed/problematic rentals */}
                     {!isOwner && (booking.status === 'completed' || booking.status === 'active') && (
                         <button onClick={() => setShowDispute(!showDispute)} className="w-full py-2.5 rounded-xl text-sm font-bold border-2 border-amber-500/20 text-amber-600 hover:bg-amber-500/5 transition-all">

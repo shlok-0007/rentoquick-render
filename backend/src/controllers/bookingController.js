@@ -8,7 +8,7 @@ const { sendNotification, getIO } = require('../utils/notifications');
 const User = require('../models/User');
 const SavedSearch = require('../models/SavedSearch');
 const Notification = require('../models/Notification');
-const { isCloudinaryConfigured } = require('../utils/cloudinary');
+const { saveEvidence, startInspection } = require('../services/conditionInspection');
 
 const BOOKING_POPULATE = [
     { path: 'listing', select: '_id title images category slug location pricePerDay' },
@@ -16,44 +16,61 @@ const BOOKING_POPULATE = [
     { path: 'owner', select: '_id name avatar email phone' }
 ];
 
-function calcPricing(listing, startDate, endDate) {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    const days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) || 1;
-    let pricePerDay = listing.pricePerDay;
+const { calcPricing, applyDiscounts, quoteKey, toPaise, fromPaise } = require('../services/commission');
+const { checkAvailability } = require('../services/availability');
 
-    // Apply weekly/monthly discount rates
-    if (days >= 30 && listing.pricePerMonth) {
-        pricePerDay = listing.pricePerMonth / 30;
-    } else if (days >= 7 && listing.pricePerWeek) {
-        pricePerDay = listing.pricePerWeek / 7;
-    }
-
-    const subtotal = Math.round(pricePerDay * days);
-    const securityDeposit = listing.securityDeposit || 0;
-    const { PLATFORM_FEE_RATE } = require('../config/constants');
-    const platformFee = Math.round(subtotal * PLATFORM_FEE_RATE);
-    const totalAmount = subtotal + securityDeposit + platformFee;
-
+function eligibleCoupon(code, subtotal, renter) {
+    const now = new Date();
     return {
-        pricePerDay,
-        subtotal,
-        securityDeposit,
-        platformFee,
-        totalAmount
+        code: code.trim().toUpperCase(), isActive: true,
+        validFrom: { $lte: now }, validUntil: { $gte: now },
+        minBookingAmount: { $lte: subtotal }, usedBy: { $ne: renter },
+        $or: [{ maxUses: null }, { $expr: { $lt: ['$usedCount', '$maxUses'] } }],
     };
 }
+
+async function checkoutPricing(listing, startDate, endDate, renter, couponCode, session) {
+    const pricing = calcPricing(listing, startDate, endDate);
+    const coupon = couponCode && await Coupon.findOne(eligibleCoupon(couponCode, pricing.subtotal, renter)).session(session || null);
+    if (couponCode && !coupon) throw bookingError(400, 'Coupon is unavailable for this booking');
+    const user = await User.findById(renter).select('referralCredits').session(session || null);
+    const discount = coupon ? couponDiscount(coupon, pricing.subtotal) : 0;
+    const credit = Math.min(Math.max(0, user?.referralCredits || 0), pricing.subtotal - discount);
+    return { pricing: applyDiscounts(pricing, discount, credit), coupon };
+}
+
+exports.quoteBooking = async (req, res, next) => {
+    try {
+        const { listingId, startDate, endDate, couponCode, requestId } = req.body;
+        if (requestId) {
+            const previous = await Booking.findOne({ renter: req.user._id, requestId });
+            if (previous?.listing.equals(listingId) && +previous.startDate === +startDate && +previous.endDate === +endDate) {
+                return res.json({ success: true, pricing: previous.pricing, quoteKey: quoteKey(previous.pricing) });
+            }
+        }
+        const listing = await Listing.findById(listingId);
+        if (!listing) throw bookingError(404, 'Listing not found');
+        if (listing.owner.equals(req.user._id)) throw bookingError(400, 'Cannot book your own listing');
+        const issue = await checkAvailability(listing, startDate, endDate);
+        if (issue) throw bookingError(409, issue);
+        const { pricing } = await checkoutPricing(listing, startDate, endDate, req.user._id, couponCode);
+        res.json({ success: true, pricing, quoteKey: quoteKey(pricing) });
+    } catch (error) {
+        if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+        next(error);
+    }
+};
 
 const reservedStatuses = require('../utils/reservations');
 const PAGE_SIZE = 20;
 const getPage = value => Math.min(10000, Math.max(1, parseInt(value, 10) || 1));
 const bookingError = (status, message) => Object.assign(new Error(message), { status });
 
-async function checkExtensionDates(parent, endDate, session) {
-    const listing = await Listing.findOneAndUpdate(
+async function checkExtensionDates(parent, endDate, session, quoteOnly = false) {
+    const listing = quoteOnly ? await Listing.findById(parent.listing).session(session) : await Listing.findOneAndUpdate(
         { _id: parent.listing }, { $inc: { reservationVersion: 1 } }, { session, timestamps: false },
     );
-    if (!listing || endDate <= parent.endDate || endDate <= new Date()) throw bookingError(400, 'Choose a later return date');
+    if (!listing || listing.deletedAt || endDate <= parent.endDate || endDate <= new Date()) throw bookingError(400, 'Choose a later return date');
     if (listing.availability?.unavailableDates?.some(date => date >= parent.endDate && date < endDate)) {
         throw bookingError(409, 'The owner has blocked dates in this extension');
     }
@@ -75,23 +92,21 @@ exports.requestExtension = async (req, res, next) => {
                 _id: req.params.id, renter: req.user._id, status: 'active', paymentStatus: 'paid', extensionOf: null,
             }).session(session);
             if (!parent) throw bookingError(404, 'Active rental not found');
-            const listing = await checkExtensionDates(parent, endDate, session);
+            const listing = await checkExtensionDates(parent, endDate, session, quoteOnly);
             if (await Booking.exists({ extensionOf: parent._id, status: { $in: ['extension_requested', 'approved'] } }).session(session)) {
                 throw bookingError(409, 'An extension is already awaiting approval or payment');
             }
-            const pricing = calcPricing(listing, parent.endDate, endDate);
-            pricing.totalAmount -= pricing.securityDeposit;
-            pricing.securityDeposit = 0;
+            const pricing = calcPricing(listing, parent.endDate, endDate, { extension: true });
             if (pricing.totalAmount <= 0) throw bookingError(400, 'This extension cannot be priced');
             if (quoteOnly) return { pricing };
-            if (pricing.totalAmount !== req.body.quotedAmount) throw bookingError(409, 'The extension price changed. Get a new quote.');
+            if (pricing.totalAmount !== req.body.quotedAmount || (req.body.quoteKey != null && req.body.quoteKey !== quoteKey(pricing))) throw bookingError(409, 'The extension price changed. Get a new quote.');
             const [request] = await Booking.create([{
                 listing: parent.listing, owner: parent.owner, renter: parent.renter, pricing,
                 startDate: parent.endDate, endDate, extensionOf: parent._id, status: 'extension_requested',
             }], { session });
             return request;
         });
-        if (quoteOnly) return res.json({ success: true, pricing: extension.pricing });
+        if (quoteOnly) return res.json({ success: true, pricing: extension.pricing, quoteKey: quoteKey(extension.pricing) });
         await sendNotification({
             recipient: extension.owner, sender: req.user._id, type: 'booking_request',
             title: 'Rental extension requested', content: 'Review the dates and price in Bookings.', link: '/bookings',
@@ -110,7 +125,7 @@ exports.checkConditionAccess = async (req, res, next) => {
             $or: [{ owner: req.user._id }, { renter: req.user._id }],
         });
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
-        if (booking.paymentStatus !== 'paid') {
+        if (!['paid', 'partially_refunded'].includes(booking.paymentStatus)) {
             return res.status(409).json({ success: false, message: 'Condition records require a paid booking' });
         }
         req.conditionBooking = booking;
@@ -125,17 +140,23 @@ exports.addConditionReport = async (req, res, next) => {
         if (!['pickup', 'return'].includes(stage) || !req.files?.length) {
             return res.status(400).json({ success: false, message: 'Choose pickup or return and attach photos' });
         }
-        const photos = req.files.map(file => ({
-            url: isCloudinaryConfigured ? file.path : '/uploads/listings/' + file.filename,
-        }));
-        const report = { stage, photos, submittedBy: req.user._id };
-        const booking = await Booking.findOneAndUpdate({
-            _id: req.conditionBooking._id,
-            status: { $in: allowed },
-            conditionReports: { $not: { $elemMatch: { stage } } },
-        }, { $push: { conditionReports: report } }, { new: true, runValidators: true });
-        if (!booking) return res.status(409).json({ success: false, message: 'A report exists or this stage is unavailable' });
+        const booking = await saveEvidence(req.conditionBooking, stage, allowed, req.files, req.user._id);
+        const report = booking.conditionReports.find(row => row.stage === stage);
+        startInspection(booking, report._id);
+        if (stage === 'pickup') {
+            const returned = booking.conditionReports.find(row => row.stage === 'return');
+            if (returned) startInspection(booking, returned._id);
+        }
         res.status(201).json({ success: true, conditionReports: booking.conditionReports });
+    } catch (error) { next(error); }
+};
+
+exports.retryInspection = async (req, res, next) => {
+    try {
+        const report = req.conditionBooking.conditionReports.id(req.params.reportId);
+        if (!report) return res.sendStatus(404);
+        startInspection(req.conditionBooking, report._id);
+        res.sendStatus(202);
     } catch (error) { next(error); }
 };
 
@@ -229,40 +250,19 @@ exports.createBooking = async (req, res, next) => {
                     return { booking: previous, created: false };
                 }
             }
-            if (!listing.isActive || !listing.availability?.isAvailable) throw bookingError(400, 'Listing is not available');
             if (listing.owner.equals(renter)) throw bookingError(400, 'Cannot book your own listing');
-            const rentalDays = Math.ceil((endDate - startDate) / 86400000);
-            const { minRentalDays = 1, maxRentalDays = 30 } = listing.availability;
-            if (rentalDays < minRentalDays || rentalDays > maxRentalDays) {
-                throw bookingError(400, 'Select a rental of ' + minRentalDays + ' to ' + maxRentalDays + ' days');
+            const issue = await checkAvailability(listing, startDate, endDate, session);
+            if (issue) throw bookingError(409, issue);
+            const { pricing, coupon } = await checkoutPricing(listing, startDate, endDate, renter, couponCode, session);
+            if (req.body.quoteKey !== undefined && req.body.quoteKey !== quoteKey(pricing)) {
+                throw bookingError(409, 'The quote changed. Review the updated price.');
             }
-            if (listing.availability.unavailableDates?.some(date => date >= startDate && date < endDate)) {
-                throw bookingError(409, 'The owner has blocked dates in this rental');
+            if (coupon) {
+                const redeemed = await Coupon.updateOne(eligibleCoupon(couponCode, pricing.subtotal, renter),
+                    { $inc: { usedCount: 1 }, $addToSet: { usedBy: renter } }, { session });
+                if (!redeemed.modifiedCount) throw bookingError(409, 'Coupon changed. Get a new quote.');
             }
-
-            // The return date is excluded from the occupied interval.
-            const conflict = await Booking.exists({
-                listing: listingId, status: { $in: reservedStatuses },
-                startDate: { $lt: endDate }, endDate: { $gt: startDate },
-            }).session(session);
-            if (conflict) throw bookingError(409, 'Listing is not available for selected dates');
-
-            const pricing = calcPricing(listing, startDate, endDate);
-            let coupon;
-            let discount = 0;
-            if (couponCode) {
-                const now = new Date();
-                coupon = await Coupon.findOneAndUpdate({
-                    code: couponCode.trim().toUpperCase(), isActive: true,
-                    validFrom: { $lte: now }, validUntil: { $gte: now },
-                    minBookingAmount: { $lte: pricing.subtotal }, usedBy: { $ne: renter },
-                    $or: [{ maxUses: null }, { $expr: { $lt: ['$usedCount', '$maxUses'] } }],
-                }, { $inc: { usedCount: 1 }, $addToSet: { usedBy: renter } }, { session });
-                if (!coupon) throw bookingError(400, 'Coupon is unavailable for this booking');
-                discount = couponDiscount(coupon, pricing.subtotal);
-            }
-            const user = await User.findById(renter).select('referralCredits').session(session);
-            const credit = Math.min(Math.max(0, user?.referralCredits || 0), pricing.subtotal - discount);
+            const { referralCredit: credit, couponDiscount: discount } = pricing;
             if (credit > 0) {
                 const debit = await User.updateOne(
                     { _id: renter, referralCredits: { $gte: credit } },
@@ -272,8 +272,8 @@ exports.createBooking = async (req, res, next) => {
             }
             const [booking] = await Booking.create([{
                 listing: listingId, renter, owner: listing.owner, startDate, endDate, requestId,
-                pricing: { ...pricing, totalAmount: pricing.totalAmount - discount - credit },
-                discount: discount + credit, coupon: coupon?._id,
+                pricing,
+                discount: fromPaise(toPaise(discount) + toPaise(credit)), coupon: coupon?._id,
                 deliveryMethod: deliveryMethod || 'pickup', notes: { renter: notes || '' },
                 timeline: [{ status: 'pending', note: 'Booking request sent.' }],
             }], { session });
@@ -364,7 +364,7 @@ exports.getReceivedBookings = async (req, res, next) => {
 
         const withReviewFlag = bookings.map(b => ({
             ...b,
-            hasReview: reviewedBookingIds.has(b._id.toString()) || !!b.review?.rating
+            hasReview: reviewedBookingIds.has(b._id.toString())
         }))
 
         res.json({ success: true, bookings: withReviewFlag, pagination: { page, hasNext } });
@@ -440,8 +440,14 @@ exports.updateBookingStatus = async (req, res, next) => {
         });
 
         const update = async session => {
+            const changes = { status };
+            if (status === 'completed') changes.returnedAt = booking.timeline.at(-1).timestamp;
+            if (status === 'cancelled') {
+                changes.cancellation = { cancelledBy: req.user._id, reason: note, timestamp: new Date() };
+                if (['paid', 'partially_refunded'].includes(booking.paymentStatus)) changes['paymentDetails.reconciliationRequired'] = true;
+            }
             const updated = await Booking.updateOne({ _id: booking._id, status: previousStatus }, {
-                $set: { status }, $push: { timeline: booking.timeline.at(-1).toObject() },
+                $set: changes, $push: { timeline: booking.timeline.at(-1).toObject() },
             }, { session });
             if (!updated.modifiedCount) throw bookingError(409, 'Booking changed. Please refresh.');
             if (status === 'completed') await Listing.updateOne({ _id: booking.listing }, { $inc: { totalRentals: 1 } }, { session });

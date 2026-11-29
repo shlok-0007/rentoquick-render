@@ -95,7 +95,6 @@ export default function AdminDashboard() {
         { label: 'Total Bookings', value: stats.totalBookings || 0, icon: BarChart3, color: 'text-emerald-500', bg: 'bg-emerald-50' },
         { label: 'Paid Booking Volume', value: `₹${(stats.revenue?.[0]?.total || 0).toLocaleString()}`, icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Deposits Collected', value: '₹' + (stats.revenue?.[0]?.deposit || 0).toLocaleString(), icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
-        { label: 'Platform Fees', value: '₹' + (stats.revenue?.[0]?.platformFee || 0).toLocaleString(), icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
     ];
 
     const tabs = [
@@ -128,6 +127,23 @@ export default function AdminDashboard() {
                     ))}
                 </div>
 
+                {stats.finance && <section className="mb-6 space-y-2 rounded-xl border p-4">
+                    <h2 className="font-bold">All-time marketplace revenue</h2>
+                    <p>Recognized after completed rentals and verified payment, with applicable refund adjustments.</p>
+                    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {[
+                            ['Recognized rental value', stats.finance.earned.rentalSubtotal],
+                            ['Owner commission revenue', stats.finance.earned.ownerCommission],
+                            ['Renter service fee revenue', stats.finance.earned.renterServiceFee],
+                            ['Gross platform revenue', stats.finance.earned.platformGrossRevenue],
+                            ['Historical platform fees', stats.finance.earned.legacyFee],
+                            ['Confirmed refunds', stats.finance.refundAmount],
+                        ].map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>₹{amount.toLocaleString('en-IN')}</dd></div>)}
+                    </dl>
+                    <p>{stats.finance.cancellations} cancelled transactions · {stats.finance.refundCount} processed refunds · {stats.finance.refundDecisionCount} pending refund decisions · {stats.finance.unallocatedRefunds} unallocated partial refunds</p>
+                    <p>Current server settings · Owner commission {Number((stats.commissionSettings.ownerCommissionRate * 100).toFixed(2))}% · Renter fee {Number((stats.commissionSettings.renterServiceFeeRate * 100).toFixed(2))}%</p>
+                </section>}
+                <a className="mb-5 block underline" href="/disputes">Review disputes and evidence</a>
                 {/* Tab Navigation */}
                 <div className="flex gap-2 mb-8">
                     {tabs.map(tab => (

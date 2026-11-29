@@ -49,8 +49,8 @@ export default function AnalyticsPage() {
     const acceptanceRate = stats.acceptanceRate || 0;
 
     const cards = [
-        { label: 'Total collected', value: `₹${totalEarnings.toLocaleString()}`, icon: DollarSign, color: 'text-emerald-500', bg: 'bg-emerald-50' },
-        { label: 'Collected this month', value: `₹${monthlyRevenue.toLocaleString()}`, icon: TrendingUp, color: 'text-blue-500', bg: 'bg-blue-50' },
+        { label: 'Completed net earnings', value: `₹${totalEarnings.toLocaleString()}`, icon: DollarSign, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+        { label: 'Completed this month (UTC)', value: `₹${monthlyRevenue.toLocaleString()}`, icon: TrendingUp, color: 'text-blue-500', bg: 'bg-blue-50' },
         { label: 'Active Rentals', value: stats.activeRentals || 0, icon: Calendar, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Your Listings', value: stats.totalListings || 0, icon: Package, color: 'text-purple-500', bg: 'bg-purple-50' },
     ];
@@ -72,6 +72,14 @@ export default function AnalyticsPage() {
                     <p className="text-surface-700 font-medium mt-2">Track your rental performance and maximize your earnings.</p>
                 </header>
 
+                {stats.finance && <section className="mb-6 space-y-2 rounded-xl border p-4">
+                    <h2 className="font-bold">Owner earnings breakdown</h2>
+                    <p>All-time completed rental subtotal ₹{stats.finance.earned.rentalSubtotal.toLocaleString('en-IN')}</p>
+                    <p>Recorded owner commission ₹{stats.finance.earned.ownerCommission.toLocaleString('en-IN')} · New bookings {Number((stats.commissionSettings.ownerCommissionRate * 100).toFixed(2))}%</p>
+                    <p>Pending net estimate ₹{stats.finance.pending.ownerNetEarnings.toLocaleString('en-IN')}</p>
+                    <p>Pending net estimate this UTC month ₹{(monthlyData.find(row => row._id === new Date().toISOString().slice(0, 7))?.pending || 0).toLocaleString('en-IN')}</p>
+                    {stats.finance.unknownLegacySplits > 0 && <p>{stats.finance.unknownLegacySplits} historical transactions have an unavailable owner split.</p>}
+                </section>}
                 <form onSubmit={downloadStatement} className="flex flex-wrap gap-4 items-end mb-8">
                     <label>Statement month
                         <input type="month" required value={statementMonth} onChange={e => setStatementMonth(e.target.value)} className="block" />

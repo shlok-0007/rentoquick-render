@@ -106,6 +106,7 @@ const createBookingSchema = z.object({
     notes: z.string().max(500).optional(),
     couponCode: z.string().max(20).optional(),
     requestId: z.string().uuid().optional(),
+    quoteKey: z.string().max(200).optional(),
 }).refine(({ startDate, endDate }) => endDate > startDate, {
     path: ['endDate'], message: 'Return date must be after pickup date',
 });

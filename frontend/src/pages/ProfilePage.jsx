@@ -1,3 +1,4 @@
+import { TrustSummary } from './TrustPage';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authAPI, reviewsAPI } from '../api';
@@ -208,6 +209,7 @@ export default function ProfilePage() {
                         </div>
                         <div className="flex-1 text-center sm:text-left">
                             <h1 className="font-display text-2xl font-bold text-surface-950 mb-1">{user?.name}</h1>
+                            <TrustSummary userId={user?._id} />
                             <p className="text-surface-800 text-sm mb-3 font-medium">{user?.email}</p>
                             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-sm text-surface-800 font-medium">
                                 {user?.location?.city && (

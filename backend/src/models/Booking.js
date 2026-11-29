@@ -29,6 +29,16 @@ const bookingSchema = new mongoose.Schema({
         required: true,
     },
     pricing: {
+        version: Number,
+        ownerCommissionRate: Number,
+        renterServiceFeeRate: Number,
+        rentalSubtotal: Number,
+        ownerCommission: Number,
+        renterServiceFee: Number,
+        ownerNetEarnings: Number,
+        platformGrossRevenue: Number,
+        couponDiscount: Number,
+        referralCredit: Number,
         pricePerDay: { type: Number, required: true },
         subtotal: { type: Number, required: true },
         securityDeposit: { type: Number, default: 0 },
@@ -56,7 +66,20 @@ const bookingSchema = new mongoose.Schema({
     conditionReports: [{
         stage: { type: String, enum: ['pickup', 'return'], required: true },
         submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-        photos: [{ url: String }],
+        photos: [{ url: String, assetId: mongoose.Schema.Types.ObjectId }],
+        analysis: {
+            status: { type: String, enum: ['running', 'ready', 'failed'] },
+            evidenceVersion: String,
+            model: String,
+            startedAt: Date,
+            analyzedAt: Date,
+            findings: [{
+                kind: { type: String, enum: ['observed', 'pre_existing', 'possible_new_damage', 'possible_missing_part', 'insufficient_evidence'] },
+                detail: String,
+                pickupPhoto: Number,
+                returnPhoto: Number,
+            }],
+        },
         createdAt: { type: Date, default: Date.now },
         acknowledgedAt: Date,
     }],
@@ -102,6 +125,17 @@ const bookingSchema = new mongoose.Schema({
         reason: String,
         timestamp: Date,
     },
+    returnedAt: Date,
+    refundDecisionPending: { type: Boolean, default: false },
+    refunds: [{
+        providerId: String,
+        amountPaise: Number,
+        depositPaise: Number,
+        rentalPaise: Number,
+        renterFeePaise: Number,
+        processedAt: Date,
+        classifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    }],
     handoverConfirmedAt: Date,
     review: {
         rating: { type: Number, min: 1, max: 5 },
@@ -146,5 +180,6 @@ bookingSchema.index({ renter: 1, requestId: 1 }, {
 bookingSchema.index({ owner: 1, createdAt: -1 });
 bookingSchema.index({ owner: 1, paymentStatus: 1 });
 bookingSchema.index({ status: 1 });
+bookingSchema.index({ 'paymentDetails.paymentId': 1 }, { sparse: true });
 
 module.exports = mongoose.model('Booking', bookingSchema);

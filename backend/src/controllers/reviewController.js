@@ -36,7 +36,7 @@ exports.createReview = async (req, res, next) => {
 
         const booking = await Booking.findById(bookingId);
         if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
-        if (booking.status !== 'completed') return res.status(400).json({ success: false, message: 'Can only review completed bookings' });
+        if (booking.extensionOf || booking.status !== 'completed') return res.status(400).json({ success: false, message: 'Can only review completed bookings' });
 
         const isRenter = booking.renter.toString() === req.user._id.toString();
         const isOwner = booking.owner.toString() === req.user._id.toString();

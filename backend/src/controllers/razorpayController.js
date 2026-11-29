@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const Booking = require('../models/Booking');
 const Listing = require('../models/Listing');
 const mongoose = require('mongoose');
+const { recordRefund } = require('../services/refunds');
 
 // Lazily initialise the Razorpay client so the server can boot even if the
 // env vars aren't set yet (e.g. in CI). The actual endpoints will return a
@@ -12,7 +13,7 @@ const closedStatuses = ['cancelled', 'declined', 'rejected', 'completed', 'dispu
 function getRazorpay() {
     if (razorpayClient) return razorpayClient;
     if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
-        throw new Error('Razorpay credentials are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+        throw Object.assign(new Error('Online payment is temporarily unavailable. You can retry from Bookings.'), { statusCode: 503 });
     }
     razorpayClient = new Razorpay({
         key_id: process.env.RAZORPAY_KEY_ID,
@@ -120,6 +121,8 @@ exports.createOrder = async (req, res, next) => {
         if (booking.paymentStatus === 'paid') {
             return res.json({ success: true, booking, paymentStatus: 'paid' });
         }
+
+        if (booking.paymentStatus !== 'unpaid') return res.status(409).json({ message: 'This payment has been refunded' });
 
         // ── Server-side amount calculation ──
         // We deliberately ignore any amount sent from the client and recompute
@@ -344,6 +347,9 @@ exports.handleWebhook = async (req, res, next) => {
             if (!booking || (booking.paymentStatus === 'unpaid' && !await reconcilePayment(booking, payment.id))) {
                 return res.sendStatus(503);
             }
+        }
+        if (event.event === 'refund.processed') {
+            await recordRefund(event.payload?.refund?.entity, new Date((event.created_at || Date.now() / 1000) * 1000));
         }
         res.sendStatus(204);
     } catch (error) { next(error); }

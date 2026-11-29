@@ -1,6 +1,6 @@
 import { ConditionPhotos } from '../components/bookings/BookingHandover';
 import { useState, useEffect } from 'react';
-import { disputesAPI } from '../api';
+import { disputesAPI, adminAPI } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { AlertCircle, Clock, CheckCircle2, MessageSquare, Plus, Loader2, ChevronRight, Gavel } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -21,7 +21,7 @@ export default function DisputesPage() {
 
     const fetchDisputes = async () => {
         try {
-            const res = await disputesAPI.getMy();
+            const res = await (user?.role === 'admin' ? disputesAPI.getAll() : disputesAPI.getMy());
             setDisputes(res.data.disputes);
         } catch {
             toast.error('Failed to fetch disputes');
@@ -29,6 +29,20 @@ export default function DisputesPage() {
             setLoading(false);
         }
     };
+
+    async function submitAdminAction(event, action) {
+        event.preventDefault();
+        setSending(true);
+        const data = Object.fromEntries(new FormData(event.currentTarget));
+        try {
+            await action(data);
+            const { data: result } = await disputesAPI.getOne(selectedDispute._id);
+            setSelectedDispute(result.dispute);
+            fetchDisputes();
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Could not save the update');
+        } finally { setSending(false); }
+    }
 
     const handleSendMessage = async (e) => {
         e.preventDefault();
@@ -150,7 +164,7 @@ export default function DisputesPage() {
                                     "{selectedDispute.description}"
                                 </div>
 
-                                <ConditionPhotos reports={selectedDispute.booking?.conditionReports} />
+                                <ConditionPhotos bookingId={selectedDispute.booking?._id} reports={selectedDispute.booking?.conditionReports} />
                                 {(selectedDispute.responses || []).map((resp, i) => (
                                     <div key={i} className={`flex flex-col ${resp.user._id === user._id ? 'items-end' : 'items-start'}`}>
                                         <div className={`max-w-[80%] p-4 rounded-2xl shadow-sm ${resp.user._id === user._id
@@ -177,8 +191,27 @@ export default function DisputesPage() {
                                 )}
                             </div>
 
+                            {user?.role === 'admin' && ['open', 'under_review'].includes(selectedDispute.status) && (
+                                <form className="space-y-2 border-t p-4" onSubmit={event =>
+                                    submitAdminAction(event, data => disputesAPI.resolve(selectedDispute._id, data))}>
+                                    <label className="block">Resolution decision <textarea className="block w-full rounded border p-2" name="decision" required /></label>
+                                    <label>Recommended refund (₹) <input className="rounded border p-1" type="number" name="refundAmount" min="0" step="0.01" defaultValue="0" required /></label>
+                                    <button className="ml-3 underline" disabled={sending}>Record decision</button>
+                                </form>
+                            )}
+                            {user?.role === 'admin' && selectedDispute.booking?.paymentStatus === 'partially_refunded'
+                                && selectedDispute.booking.refunds?.filter(refund => refund.rentalPaise == null).map(refund => (
+                                <form key={refund.providerId} className="space-y-2 border-t p-4" onSubmit={event =>
+                                    submitAdminAction(event, data => adminAPI.classifyRefund(selectedDispute.booking._id, refund.providerId, data))}>
+                                    <p>Allocate confirmed refund {refund.providerId} · {refund.amountPaise} paise</p>
+                                    {[['depositPaise', 'Deposit'], ['rentalPaise', 'Rental'], ['renterFeePaise', 'Renter fee']].map(([name, label]) =>
+                                        <label className="block" key={name}>{label} (paise) <input className="rounded border p-1"
+                                            type="number" name={name} min="0" step="1" defaultValue="0" required /></label>)}
+                                    <button className="underline" disabled={sending}>Save refund allocation</button>
+                                </form>
+                            ))}
                             {/* Message Box */}
-                            {selectedDispute.status !== 'resolved' && selectedDispute.status !== 'closed' && (
+                            {user?.role !== 'admin' && selectedDispute.status !== 'resolved' && selectedDispute.status !== 'closed' && (
                                 <form onSubmit={handleSendMessage} className="p-4 border-t border-surface-100 bg-white">
                                     <div className="flex gap-2">
                                         <input

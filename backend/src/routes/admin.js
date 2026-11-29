@@ -18,5 +18,6 @@ router.patch('/listings/:id/approve', approveListing);
 router.delete('/listings/:id', deleteListing);
 router.get('/revenue', getRevenueReport);
 router.get('/bookings', getBookings);
+router.put('/bookings/:id/refunds/:providerId', require('../services/refunds').classifyRefund);
 
 module.exports = router;

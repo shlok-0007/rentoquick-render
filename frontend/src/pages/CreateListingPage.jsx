@@ -762,7 +762,7 @@ export default function CreateListingPage() {
                             </div>
                             {form.pricePerDay > 0 && (
                                 <div className="glass rounded-xl p-4 border border-primary-500/20 bg-primary-500/5">
-                                    <p className="text-sm text-surface-800 font-medium">At ₹{Number(form.pricePerDay).toLocaleString()}/day, a 7-day rental earns you approximately <span className="text-primary-500 font-bold">₹{(Number(form.pricePerDay) * 7 * 0.9).toLocaleString()}</span> (after 10% platform fee).</p>
+                                    <p className="text-sm text-surface-800 font-medium">Your owner earnings are the rental subtotal minus owner commission. View booked amounts in Analytics.</p>
                                 </div>
                             )}
                         </div>

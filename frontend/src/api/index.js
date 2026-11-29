@@ -72,9 +72,18 @@ export const listingsAPI = {
 };
 
 // ──── Bookings ────────────────────────────────────────
+export const marketplaceAPI = { policies: signal => api.get('/policies', { signal }) };
+export const trustAPI = { get: id => api.get('/trust/' + id) };
+export const assistantAPI = { ask: data => api.post('/assistant', data, { timeout: 50000 }) };
+
 export const bookingsAPI = {
+    quote: (data, signal) => api.post('/bookings/quote', data, { signal }),
+    condition: (id, signal) => api.get('/bookings/' + id + '/condition', { signal }),
+    conditionPhoto: (id, reportId, index, signal) => api.get(
+        '/bookings/' + id + '/condition/' + reportId + '/photos/' + index, { signal, responseType: 'blob' }),
+    analyzeCondition: (id, reportId) => api.post('/bookings/' + id + '/condition/' + reportId + '/analyze'),
     quoteExtension: (id, endDate) => api.post(`/bookings/${id}/extensions`, { endDate, quoteOnly: true }),
-    requestExtension: (id, endDate, quotedAmount) => api.post(`/bookings/${id}/extensions`, { endDate, quotedAmount }),
+    requestExtension: (id, endDate, pricing, quoteKey) => api.post(`/bookings/${id}/extensions`, { endDate, quotedAmount: pricing.totalAmount, quoteKey }),
     watchAvailability: (data) => api.post('/bookings/availability-alert', data),
     addConditionReport: (id, data) => api.post(`/bookings/${id}/condition`, data, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -149,6 +158,7 @@ export const adminAPI = {
     activateUser: (id) => api.patch(`/admin/users/${id}/activate`),
     getRevenue: (params) => api.get('/admin/revenue', { params }),
     getBookings: () => api.get('/admin/bookings'),
+    classifyRefund: (id, providerId, data) => api.put('/admin/bookings/' + id + '/refunds/' + providerId, data),
 };
 
 export const analyticsAPI = {

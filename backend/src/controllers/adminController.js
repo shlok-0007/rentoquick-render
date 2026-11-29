@@ -2,11 +2,15 @@ const User = require('../models/User');
 const { getIO } = require('../utils/notifications');
 const Listing = require('../models/Listing');
 const Booking = require('../models/Booking');
+const { summarize } = require('../services/earnings');
+const { settings } = require('../services/commission');
 
 // GET /api/admin/stats
 exports.getStats = async (req, res, next) => {
     try {
         const stats = {
+            finance: await summarize(),
+            commissionSettings: settings,
             totalUsers: await User.countDocuments(),
             totalListings: await Listing.countDocuments(),
             totalBookings: await Booking.countDocuments(),
@@ -18,7 +22,6 @@ exports.getStats = async (req, res, next) => {
                     _id: null,
                     total: { $sum: '$pricing.totalAmount' },
                     deposit: { $sum: '$pricing.securityDeposit' },
-                    platformFee: { $sum: '$pricing.platformFee' },
                 } }
             ])
         };
@@ -108,29 +111,9 @@ exports.deleteListing = async (req, res, next) => {
 // GET /api/admin/revenue
 exports.getRevenueReport = async (req, res, next) => {
     try {
-        const { period = 'monthly' } = req.query;
-        let groupFormat;
-        if (period === 'weekly') {
-            groupFormat = { $isoWeek: '$createdAt' };
-        } else if (period === 'daily') {
-            groupFormat = { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } };
-        } else {
-            groupFormat = { $dateToString: { format: '%Y-%m', date: '$createdAt' } };
-        }
-
-        const revenueData = await Booking.aggregate([
-            { $match: { paymentStatus: 'paid' } },
-            {
-                $group: {
-                    _id: groupFormat,
-                    revenue: { $sum: '$pricing.totalAmount' },
-                    count: { $sum: 1 },
-                }
-            },
-            { $sort: { _id: 1 } }
-        ]);
-
-        res.json({ success: true, revenue: revenueData });
+        const period = ['daily', 'weekly'].includes(req.query.period) ? req.query.period : 'monthly';
+        const report = await summarize({}, period);
+        res.json({ success: true, revenue: report.platformRevenue });
     } catch (err) {
         next(err);
     }
@@ -139,7 +122,11 @@ exports.getRevenueReport = async (req, res, next) => {
 // GET /api/admin/bookings
 exports.getBookings = async (req, res, next) => {
     try {
-        const filter = req.query.reconciliation === 'true' ? { 'paymentDetails.reconciliationRequired': true } : {};
+        const filter = req.query.reconciliation === 'true' ? { $or: [
+            { 'paymentDetails.reconciliationRequired': true },
+            { refundDecisionPending: true },
+            { paymentStatus: 'partially_refunded', refunds: { $elemMatch: { rentalPaise: null } } },
+        ] } : {};
         const bookings = await Booking.find(filter)
             .sort('-createdAt')
             .populate('listing', 'title slug')

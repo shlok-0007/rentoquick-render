@@ -91,12 +91,4 @@ export const testimonials = [
     { id: '4', name: 'Rohan Gupta', role: 'Content Creator', avatar: '/images/avatar4.png', rating: 4, text: "Booked a MacBook Pro for a 3-day editing sprint. Pickup was smooth and the deposit was refunded instantly on return. Highly recommend!", location: 'Pune' },
 ];
 
-export const faqs = [
-    { question: 'How does RentoQuick keep my booking secure?', answer: 'Every booking is covered by our damage protection plan up to ₹50,000. Payments are held in escrow until the rental is complete, and our resolution center handles disputes fairly.' },
-    { question: 'How do payouts work for hosts?', answer: 'Hosts receive payouts directly to their bank account within 24-48 hours after the rental period ends. A small platform fee of 8% applies to each completed booking.' },
-    { question: 'Can I list my item for free?', answer: 'Yes! Listing on RentoQuick is completely free. You only pay a small commission when your item is successfully rented out.' },
-    { question: 'What if the item gets damaged during my rental?', answer: 'Report any damage within 24 hours through the app. Our team will assess and our protection plan covers verified damages beyond the security deposit.' },
-    { question: 'Is delivery available for rented items?', answer: 'Many hosts offer doorstep delivery for an additional fee. You can filter listings by delivery availability during your search.' },
-];
-
 export const popularSearches = ['Camera', 'Drone', 'Royal Enfield', 'MacBook', 'Tent', 'Guitar'];

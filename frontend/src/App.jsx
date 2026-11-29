@@ -27,6 +27,8 @@ const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const ResetPasswordPage  = lazy(() => import('./pages/ResetPasswordPage'));
 const DisputesPage       = lazy(() => import('./pages/DisputesPage'));
 const SavedSearchesPage  = lazy(() => import('./pages/SavedSearchesPage'));
+const AssistantPage = lazy(() => import('./pages/AssistantPage'));
+const TrustPage = lazy(() => import('./pages/TrustPage'));
 const AnalyticsPage      = lazy(() => import('./pages/AnalyticsPage'));
 
 // ── Shared loading fallback for Suspense ──────────────────────────────
@@ -131,6 +133,8 @@ export default function App() {
         <Route path="/bookings" element={<PrivateRoute><Layout><BookingsPage /></Layout></PrivateRoute>} />
         <Route path="/my-listings" element={<PrivateRoute><Layout><MyListingsPage /></Layout></PrivateRoute>} />
         <Route path="/wishlist" element={<PrivateRoute><Layout><WishlistPage /></Layout></PrivateRoute>} />
+        <Route path="/trust/:id" element={<Layout><TrustPage /></Layout>} />
+        <Route path="/assistant" element={<PrivateRoute><Layout><AssistantPage /></Layout></PrivateRoute>} />
         <Route path="/profile" element={<PrivateRoute><Layout><ProfilePage /></Layout></PrivateRoute>} />
         <Route path="/messages" element={<PrivateRoute><Layout><ChatPage /></Layout></PrivateRoute>} />
         <Route path="/disputes" element={<PrivateRoute><Layout><DisputesPage /></Layout></PrivateRoute>} />

@@ -1,12 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { HelpCircle, MessageCircle, ChevronDown } from 'lucide-react';
-import { faqs } from '../../data/content';
+import { marketplaceAPI } from '../../api';
 
 export default function FAQ() {
     const [openIdx, setOpenIdx] = useState(0);
+    const [faqs, setFaqs] = useState([]);
+    const [error, setError] = useState(false);
+    useEffect(() => {
+        const controller = new AbortController();
+        marketplaceAPI.policies(controller.signal).then(({ data }) => setFaqs(data.policies))
+            .catch(() => { if (!controller.signal.aborted) setError(true); });
+        return () => controller.abort();
+    }, []);
 
     return (
-        <section className="py-16 md:py-24 px-4">
+        <section id="faq" className="py-16 md:py-24 px-4">
             <div className="max-w-3xl mx-auto">
                 <div className="text-center mb-12">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-500/10 mb-3">
@@ -22,6 +30,7 @@ export default function FAQ() {
                 </div>
 
                 <div className="glass rounded-3xl border-white/50 shadow-sm overflow-hidden">
+                    {!faqs.length && <p className="p-5" role="status">{error ? 'Policies are temporarily unavailable.' : 'Loading policies…'}</p>}
                     {faqs.map((faq, idx) => {
                         const isOpen = openIdx === idx;
                         return (

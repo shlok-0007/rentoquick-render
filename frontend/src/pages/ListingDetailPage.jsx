@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { listingsAPI, bookingsAPI, reviewsAPI, couponsAPI } from '../api';
+import { listingsAPI, bookingsAPI, reviewsAPI } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getGalleryUrl, getDetailUrl } from '../lib/cloudinary';
@@ -45,7 +45,8 @@ export default function ListingDetailPage() {
     const [endDate, setEndDate] = useState('');
     const [couponCode, setCouponCode] = useState('');
     const [appliedCoupon, setAppliedCoupon] = useState(null);
-    const [discountAmt, setDiscountAmt] = useState(0);
+    const [quoteResult, setQuoteResult] = useState(null);
+    const [quoteRefresh, refreshQuote] = useState(0);
     const [validatingCoupon, setValidatingCoupon] = useState(false);
     const [bookingLoading, setBookingLoading] = useState(false);
     // Tracks the human-readable phase of the booking+payment flow so the
@@ -202,22 +203,32 @@ export default function ListingDetailPage() {
         ? Math.max(0, differenceInCalendarDays(new Date(endDate), new Date(startDate)))
         : 0;
 
-    const dailyRate = totalDays >= 30 && listing?.pricePerMonth
-        ? listing.pricePerMonth / 30
-        : totalDays >= 7 && listing?.pricePerWeek ? listing.pricePerWeek / 7 : listing?.pricePerDay || 0;
-    const subtotal = Math.round(totalDays * dailyRate);
-    const platformFee = Math.round(subtotal * 0.1);
-    const totalBeforeCoupon = subtotal + (listing?.securityDeposit || 0) + platformFee;
-    const finalTotal = totalBeforeCoupon - discountAmt;
+    const checkoutKey = JSON.stringify([user?._id, listing?._id, startDate, endDate, appliedCoupon?.code]);
+    const quoteContext = JSON.stringify([checkoutKey, quoteRefresh]);
+    const quote = quoteResult?.context === quoteContext ? quoteResult.data : null;
+    const quoteError = quoteResult?.context === quoteContext && quoteResult.error;
+    useEffect(() => {
+        if (!listing?._id || !isAuthenticated || !user?._id || user._id === listing.owner?._id || totalDays < 1) return;
+        const controller = new AbortController();
+        const savedAttempt = JSON.parse(sessionStorage.getItem('rq_checkout_attempt') || 'null');
+        const requestId = savedAttempt?.key === checkoutKey ? savedAttempt.id : undefined;
+        bookingsAPI.quote({ listingId: listing._id, startDate, endDate, couponCode: appliedCoupon?.code, requestId }, controller.signal)
+            .then(({ data }) => setQuoteResult({ context: quoteContext, data }))
+            .catch(error => {
+                if (!controller.signal.aborted) setQuoteResult({ context: quoteContext,
+                    error: error.response?.data?.message || 'Could not load the price.' });
+            });
+        return () => controller.abort();
+    }, [listing?._id, listing?.owner?._id, isAuthenticated, user?._id, startDate, endDate, appliedCoupon?.code, totalDays, quoteContext, checkoutKey]);
 
     const handleApplyCoupon = async () => {
-        if (!couponCode) return;
+        if (!couponCode.trim() || !quote) return;
         setValidatingCoupon(true);
         try {
-            const res = await couponsAPI.validate({ code: couponCode, bookingAmount: subtotal });
-            setAppliedCoupon(res.data.coupon);
-            setDiscountAmt(res.data.discount);
-            toast.success(`Coupon applied! ₹${res.data.discount} saved.`);
+            const code = couponCode.trim().toUpperCase();
+            await bookingsAPI.quote({ listingId: listing._id, startDate, endDate, couponCode: code });
+            setAppliedCoupon({ code });
+            toast.success('Coupon applied');
         } catch (err) {
             toast.error(err.response?.data?.message || 'Invalid coupon');
         } finally {
@@ -228,7 +239,6 @@ export default function ListingDetailPage() {
     const changeRentalDate = (setter, value) => {
         setter(value);
         setAppliedCoupon(null);
-        setDiscountAmt(0);
     };
 
     const watchDates = async () => {
@@ -249,19 +259,20 @@ export default function ListingDetailPage() {
             return;
         }
 
+        if (!quote) { toast.error(quoteError || 'Wait for the checkout price'); return; }
         let createdBookingId = null;
         try {
             setBookingLoading(true);
 
             // ── Step 1: create the booking (status 'pending', payment 'unpaid') ──
             setBookingPhase('Creating booking…');
-            const checkoutKey = JSON.stringify([user._id, listing._id, startDate, endDate, appliedCoupon?.code]);
             const storageKey = 'rq_checkout_attempt';
             const savedAttempt = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
             const attempt = savedAttempt?.key === checkoutKey ? savedAttempt : { key: checkoutKey, id: crypto.randomUUID() };
             sessionStorage.setItem(storageKey, JSON.stringify(attempt));
             const bookingRes = await bookingsAPI.create({
                 requestId: attempt.id,
+                quoteKey: quote.quoteKey,
                 listingId: listing._id,
                 startDate,
                 endDate,
@@ -294,17 +305,17 @@ export default function ListingDetailPage() {
             navigate('/bookings');
             return paymentResult;
         } catch (err) {
+            if (!createdBookingId && err.response?.status === 409) refreshQuote(value => value + 1);
             const msg = err?.response?.data?.message || err?.message || 'Booking failed';
             // Distinguish "user dismissed the payment modal" (informational)
             // from actual errors (which need a red toast).
             if (/cancelled|pay later/i.test(msg)) {
                 // Already toasted via onDismiss; just navigate to bookings so
                 // the user can see their unpaid booking and retry.
-                if (createdBookingId) {
-                    setTimeout(() => navigate('/bookings'), 200);
-                }
+                if (createdBookingId) navigate('/bookings');
             } else {
                 toast.error(msg);
+                if (createdBookingId) navigate('/bookings');
             }
         } finally {
             setBookingLoading(false);
@@ -484,6 +495,8 @@ export default function ListingDetailPage() {
                                 </div>
                                 <div className="flex-1">
                                     <h3 className="text-2xl font-black mb-2">{listing.owner?.name}</h3>
+                                    <Link className="underline" to={'/trust/' + listing.owner?._id}>Owner trust profile</Link>
+                                    <Link className="ml-3 underline" to={'/assistant?listing=' + listing._id}>Ask about this item</Link>
                                     <div className="flex flex-wrap gap-2">
                                         {listing.owner?.isEmailVerified && (
                                             <span className="flex items-center gap-1.5 bg-blue-500/20 text-blue-300 px-3 py-1 rounded-full text-[10px] font-black uppercase border border-blue-500/30">
@@ -734,33 +747,27 @@ export default function ListingDetailPage() {
                                                     {validatingCoupon ? '...' : 'Apply'}
                                                 </button>
                                             ) : (
-                                                <button onClick={() => { setAppliedCoupon(null); setDiscountAmt(0); }} className="text-red-500 text-[10px] font-bold underline">Remove</button>
+                                                <button onClick={() => { setAppliedCoupon(null); }} className="text-red-500 text-[10px] font-bold underline">Remove</button>
                                             )}
                                         </div>
                                     </div>
 
-                                    {/* Calc */}
-                                    {totalDays > 0 && (
-                                        <div className="space-y-3 pt-4 border-t border-surface-100">
-                                            <div className="flex justify-between text-sm font-bold text-surface-500">
-                                                <span>₹{listing.pricePerDay} × {totalDays} days</span>
-                                                <span>₹{subtotal.toLocaleString()}</span>
-                                            </div>
-                                            <div className="flex justify-between text-sm font-bold text-surface-500">
-                                                <span>Service Fee (10%)</span>
-                                                <span>₹{platformFee.toLocaleString()}</span>
-                                            </div>
-                                            {discountAmt > 0 && (
-                                                <div className="flex justify-between text-sm font-bold text-green-600">
-                                                    <span>Discount Applied</span>
-                                                    <span>- ₹{discountAmt.toLocaleString()}</span>
-                                                </div>
-                                            )}
-                                            <div className="flex justify-between text-xl font-black text-surface-900 pt-3 border-t border-surface-100">
-                                                <span>Total</span>
-                                                <span>₹{finalTotal.toLocaleString()}</span>
-                                            </div>
-                                        </div>
+                                    {totalDays > 0 && isAuthenticated && !quote && (
+                                        <p role="status" className="text-sm">{quoteError || 'Checking price and availability…'}</p>
+                                    )}
+                                    {quote && (
+                                        <dl className="space-y-2 border-t pt-4 text-sm">
+                                            {[
+                                                ['Rental subtotal', quote.pricing.rentalSubtotal],
+                                                ['Renter service fee (' + Number((quote.pricing.renterServiceFeeRate * 100).toFixed(2)) + '%)', quote.pricing.renterServiceFee],
+                                                ['Refundable security deposit', quote.pricing.securityDeposit],
+                                                ...(quote.pricing.couponDiscount ? [['Coupon discount', -quote.pricing.couponDiscount]] : []),
+                                                ...(quote.pricing.referralCredit ? [['Referral credit', -quote.pricing.referralCredit]] : []),
+                                                ['Total payable', quote.pricing.totalAmount],
+                                            ].map(([label, amount]) => (
+                                                <div className="flex justify-between" key={label}><dt>{label}</dt><dd>₹{amount.toLocaleString('en-IN')}</dd></div>
+                                            ))}
+                                        </dl>
                                     )}
                                     {startDate && endDate && (
                                         <button type="button" onClick={watchDates} className="block mx-auto mb-3 text-sm underline">Notify me when these dates become available</button>
@@ -768,7 +775,7 @@ export default function ListingDetailPage() {
 
                                     <button
                                         onClick={handleBook}
-                                        disabled={bookingLoading || !listing.availability?.isAvailable}
+                                        disabled={bookingLoading || !listing.availability?.isAvailable || (isAuthenticated && !quote)}
                                         className="w-full bg-primary-600 text-white py-5 rounded-[2rem] font-black text-xl flex items-center justify-center gap-3 hover:bg-primary-700 transition-all shadow-2xl shadow-primary-500/40 disabled:opacity-50 group"
                                     >
                                         {bookingLoading ? (

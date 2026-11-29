@@ -154,8 +154,10 @@ exports.resolveDispute = async (req, res, next) => {
                 const prior = dispute.previousBookingStatus;
                 booking.status = ['confirmed', 'active', 'completed'].includes(prior) ? prior : 'cancelled';
                 booking.timeline.push({ status: booking.status, note: 'Dispute resolved' });
-                await booking.save({ session });
             }
+            const confirmed = booking.refunds.reduce((sum, row) => sum + row.amountPaise, 0);
+            if (Math.round(Number(refundAmount) * 100) > confirmed) booking.refundDecisionPending = true;
+            await booking.save({ session });
             dispute.status = 'resolved';
             dispute.resolution = { decision: decision.trim(), refundAmount, resolvedBy: req.user._id, resolvedAt: new Date() };
             dispute.adminNotes = adminNotes;
@@ -194,7 +196,7 @@ exports.getAllDisputes = async (req, res, next) => {
             .populate('against', 'name avatar')
             .populate({
                 path: 'booking',
-                select: 'listing startDate endDate',
+                select: 'listing startDate endDate status',
                 populate: { path: 'listing', select: 'title slug' }
             });
 

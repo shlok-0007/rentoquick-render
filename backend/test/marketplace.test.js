@@ -184,6 +184,48 @@ test('user serialization excludes stored authentication credentials', () => {
     assert.equal(Object.hasOwn(account.verification, 'identityDoc'), false);
 });
 
+const { priceDays, applyDiscounts, quoteKey, settings } = require('../src/services/commission');
+const { earnedAmounts, summarize } = require('../src/services/earnings');
+
+test('commission snapshots price the rental subtotal and exclude deposits and discounts', () => {
+    const rates = { ownerCommissionRate: 0.05, renterServiceFeeRate: 0.03 };
+    const listing = { pricePerDay: 1000, pricePerWeek: 3500, securityDeposit: 500 };
+    const cases = [
+        [listing, 1, false, [1000, 50, 30, 950, 80, 1530]],
+        [{ ...listing, pricePerDay: 113 }, 1, false, [113, 5.65, 3.39, 107.35, 9.04, 616.39]],
+        [listing, 7, true, [3500, 175, 105, 3325, 280, 3605]],
+    ];
+    for (const [source, days, extension, expected] of cases) {
+        const p = priceDays(source, days, { extension, rates });
+        assert.deepEqual([p.rentalSubtotal, p.ownerCommission, p.renterServiceFee,
+            p.ownerNetEarnings, p.platformGrossRevenue, p.totalAmount], expected);
+    }
+    const quote = applyDiscounts(priceDays(listing, 1, { rates }), 20, 50);
+    const booking = new Booking({ pricing: quote });
+    assert.equal(booking.pricing.totalAmount, 1460);
+    assert.equal(booking.pricing.platformGrossRevenue, 80);
+    assert.equal(quoteKey(booking.pricing), quoteKey(quote));
+});
+
+test('revenue requires verified completion and retains fees on a deposit-only refund', () => {
+    const pricing = priceDays({ pricePerDay: 1000, securityDeposit: 500 }, 1, {
+        rates: { ownerCommissionRate: 0.05, renterServiceFeeRate: 0.03 },
+    });
+    const booking = { status: 'completed', paymentStatus: 'paid', pricing, paymentDetails: { verifiedAt: new Date() } };
+    const earned = earnedAmounts(booking);
+    assert.equal(earned.platformGrossRevenue, 8000);
+    assert.equal(earned.ownerNetEarnings, 95000);
+    for (const change of [{ status: 'cancelled' }, { paymentStatus: 'refunded' }, { status: 'disputed' },
+        { paymentStatus: 'partially_refunded', refunds: [{ amountPaise: 100 }] }]) {
+        assert.equal(earnedAmounts({ ...booking, ...change }), null);
+    }
+    assert.deepEqual(earnedAmounts({ ...booking, paymentStatus: 'partially_refunded',
+        refunds: [{ amountPaise: 50000, depositPaise: 50000, rentalPaise: 0, renterFeePaise: 0 }] }), earned);
+    const child = { ...booking, extensionOf: 'parent', status: 'extension_paid' };
+    assert.equal(earnedAmounts(child, { ...booking, status: 'active' }), null);
+    assert.deepEqual(earnedAmounts(child, booking), earned);
+});
+
 const testMongoUri = process.env.TEST_MONGO_URI;
 test('competing reservations, retries and back-to-back rentals', { skip: !testMongoUri }, async t => {
     await mongoose.connect(testMongoUri, { dbName: 'rentoquick_test_' + randomUUID().replaceAll('-', '') });
@@ -212,7 +254,14 @@ test('competing reservations, retries and back-to-back rentals', { skip: !testMo
         reserve(renter, '2035-01-02', '2035-01-04', requestIds[i])));
     assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
     const winner = results.findIndex(result => result.status === 201);
-    const replay = await reserve([one, two][winner], '2035-01-02', '2035-01-04', requestIds[winner]);
+    const originalRate = settings.renterServiceFeeRate;
+    let replay;
+    try {
+        settings.renterServiceFeeRate = originalRate === 0.07 ? 0.08 : 0.07;
+        replay = await reserve([one, two][winner], '2035-01-02', '2035-01-04', requestIds[winner]);
+        assert.equal(replay.body.booking.pricing.renterServiceFeeRate, originalRate);
+        assert.equal(replay.body.booking.pricing.totalAmount, results[winner].body.booking.pricing.totalAmount);
+    } finally { settings.renterServiceFeeRate = originalRate; }
     assert.equal(replay.status, 200);
     assert.equal(String(replay.body.booking._id), String(results[winner].body.booking._id));
     assert.equal((await reserve(two, '2035-01-04', '2035-01-05', randomUUID())).status, 201);
@@ -230,4 +279,10 @@ test('competing reservations, retries and back-to-back rentals', { skip: !testMo
     }
     assert.equal((await Coupon.findById(coupon._id)).usedCount, 0);
     assert.equal((await User.findById(user._id)).referralCredits, 50);
+    await Booking.updateOne({ _id: replay.body.booking._id }, { $set: {
+        status: 'completed', paymentStatus: 'paid', 'paymentDetails.verifiedAt': new Date(),
+    } });
+    const finance = await summarize({ owner });
+    assert.equal(finance.earned.ownerNetEarnings, replay.body.booking.pricing.ownerNetEarnings);
+    assert.equal(finance.months.reduce((total, row) => total + row.count, 0), 1);
 });
