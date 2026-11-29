@@ -46,7 +46,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
     const handleAction = async (status, note = '') => {
         try {
             setActionLoading(status);
-            await bookingsAPI_updateStatus(booking._id, { status, note });
+            await bookingsAPI.updateStatus(booking._id, { status, note });
             toast.success(`Booking ${status}`);
             onStatusUpdate(booking._id, status);
             onUpdate?.();
@@ -58,18 +58,11 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
     };
 
     // Inline bookingAPI status update to avoid circular import
-    const bookingsAPI_updateStatus = async (id, data) => {
-        const { default: api } = await import('../../api');
-        return api.bookingsAPI.updateStatus(id, data);
-    };
-
     const handleReview = async () => {
         try {
             setReviewLoading(true);
-            await reviewsAPI.create(booking._id, {
-                itemReview: reviewForm.itemReview,
-                ownerReview: reviewForm.ownerReview,
-            });
+            await reviewsAPI.create({ bookingId: booking._id, type: 'item', ...reviewForm.itemReview });
+            await reviewsAPI.create({ bookingId: booking._id, type: 'owner', ...reviewForm.ownerReview });
             toast.success('Review submitted! 🎉');
             setShowReview(false);
             onUpdate?.();

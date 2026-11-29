@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
     Search, ArrowRight, Sparkles, MapPin, Target, Star, Shield, Zap, TrendingUp, Camera,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
 import { popularSearches } from '../../data/content';
 
 const trustBadges = [
@@ -13,7 +12,6 @@ const trustBadges = [
 ];
 
 export default function Hero() {
-    const { isAuthenticated } = useAuth();
     const navigate = useNavigate();
     const [search, setSearch] = useState('');
     const [locationSearch, setLocationSearch] = useState('');
@@ -26,13 +24,6 @@ export default function Hero() {
         navigate(`/listings?${params.toString()}`);
     };
 
-    const handleAuthRequired = (path) => {
-        if (!isAuthenticated) {
-            navigate('/login');
-            return;
-        }
-        navigate(path);
-    };
 
     return (
         <section className="relative pt-28 md:pt-36 pb-16 md:pb-24 overflow-hidden mesh-bg">

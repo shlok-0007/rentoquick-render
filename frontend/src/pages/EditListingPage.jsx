@@ -127,7 +127,7 @@ export default function EditListingPage() {
             update('images', merged);
             toast.success(`${uploaded.length} image(s) uploaded!`);
             setErrors(prev => ({ ...prev, images: '' }));
-        } catch (err) {
+        } catch {
             toast.error('Image upload failed. Please try again.');
         } finally {
             setUploading(false);

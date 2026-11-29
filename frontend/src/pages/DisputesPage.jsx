@@ -23,7 +23,7 @@ export default function DisputesPage() {
         try {
             const res = await disputesAPI.getMy();
             setDisputes(res.data.disputes);
-        } catch (err) {
+        } catch {
             toast.error('Failed to fetch disputes');
         } finally {
             setLoading(false);
@@ -41,7 +41,7 @@ export default function DisputesPage() {
             const res = await disputesAPI.getOne(selectedDispute._id);
             setSelectedDispute(res.data.dispute);
             toast.success('Response sent');
-        } catch (err) {
+        } catch {
             toast.error('Failed to send response');
         } finally {
             setSending(false);
@@ -171,7 +171,7 @@ export default function DisputesPage() {
                                         <h3 className="text-lg font-bold text-green-900 mb-2">Resolution Reached</h3>
                                         <p className="text-green-800">{selectedDispute.resolution.decision}</p>
                                         {selectedDispute.resolution.refundAmount > 0 && (
-                                            <p className="font-bold text-green-900 mt-2">Refund amount: ₹{selectedDispute.resolution.refundAmount}</p>
+                                            <p className="font-bold text-green-900 mt-2">Refund decision: ₹{selectedDispute.resolution.refundAmount}</p>
                                         )}
                                     </div>
                                 )}

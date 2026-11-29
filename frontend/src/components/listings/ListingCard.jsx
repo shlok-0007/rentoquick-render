@@ -27,12 +27,12 @@ function StarRating({ rating, count }) {
 
 export default function ListingCard({ listing, wishlist: propWishlist }) {
     const { isAuthenticated, user, updateUser } = useAuth();
-    const currentWishlist = propWishlist || user?.wishlist || [];
-    const [wishlisted, setWishlisted] = useState(currentWishlist.includes(listing._id));
+    const currentWishlist = propWishlist || user?.wishlist;
+    const [wishlisted, setWishlisted] = useState(Boolean(currentWishlist?.includes(listing._id)));
     const [toggling, setToggling] = useState(false);
 
     useEffect(() => {
-        setWishlisted(currentWishlist.includes(listing._id));
+        setWishlisted(Boolean(currentWishlist?.includes(listing._id)));
     }, [currentWishlist, listing._id]);
 
     const imgUrl = getThumbnailUrl(listing.images?.[0]?.url) || '/images/camera.png';

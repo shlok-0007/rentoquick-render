@@ -6,7 +6,7 @@ import { useAuth } from './context/AuthContext';
 import Layout from './components/layout/Layout';
 import { ListingCardSkeleton } from './components/common/Skeleton';
 import ScrollToTop from './components/common/ScrollToTop';
-import { LanguageProvider, useLanguage } from './context/LanguageContext';
+import { LanguageProvider } from './context/LanguageContext';
 
 // ── Lazy-loaded pages (code-split per route) ──────────────────────────
 const HomePage           = lazy(() => import('./pages/HomePage'));

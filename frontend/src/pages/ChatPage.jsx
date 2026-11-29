@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { messagesAPI, authAPI } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -11,11 +11,15 @@ export default function ChatPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const location = useLocation();
     const activeConvId = searchParams.get('id');
+    const targetUserId = searchParams.get('userId');
     // Only relevant while starting a brand new conversation (before the first message is sent)
     const pendingListingId = searchParams.get('listingId');
 
     const [conversations, setConversations] = useState([]);
     const [messages, setMessages] = useState([]);
+    const [nextBefore, setNextBefore] = useState(null);
+    const [loadingOlder, setLoadingOlder] = useState(false);
+    const threadRequest = useRef(null);
     const [loading, setLoading] = useState(true);
     const [msgLoading, setMsgLoading] = useState(false);
     const [content, setContent] = useState('');
@@ -35,9 +39,7 @@ export default function ChatPage() {
         messagesAPI.getConversations()
             .then(res => {
                 const convs = res.data.conversations;
-                setConversations(convs);
-
-                const targetUserId = searchParams.get('userId');
+                setConversations(previous => [...previous.filter(row => !row.lastMessage.content && !convs.some(item => item._id === row._id)), ...convs]);
                 if (targetUserId) {
                     const existing = convs.find(c => c.otherUser?._id === targetUserId);
                     if (existing) {
@@ -78,17 +80,42 @@ export default function ChatPage() {
             })
             .catch(() => toast.error('Failed to load chats'))
             .finally(() => setLoading(false));
-    }, [searchParams.get('userId')]);
+    }, [targetUserId, location.state, searchParams, setSearchParams, user._id]);
 
-    // Fetch messages for active conversation
     useEffect(() => {
-        if (!activeConvId) return;
-        setMsgLoading(true);
-        messagesAPI.getMessages(activeConvId)
-            .then(res => setMessages(res.data.messages))
-            .catch(() => toast.error('Failed to load messages'))
-            .finally(() => setMsgLoading(false));
+        const request = new AbortController();
+        threadRequest.current = request;
+        setMessages([]);
+        setNextBefore(null);
+        setLoadingOlder(false);
+        setMsgLoading(Boolean(activeConvId));
+        if (activeConvId) messagesAPI.getMessages(activeConvId, undefined, request.signal)
+            .then(({ data }) => {
+                if (!request.signal.aborted) {
+                    setMessages(previous => [...data.messages, ...previous.filter(msg => !data.messages.some(row => row._id === msg._id))]);
+                    setNextBefore(data.nextBefore);
+                }
+            })
+            .catch(() => { if (!request.signal.aborted) toast.error('Failed to load messages'); })
+            .finally(() => { if (!request.signal.aborted) setMsgLoading(false); });
+        return () => request.abort();
     }, [activeConvId]);
+
+    const loadOlder = async () => {
+        const signal = threadRequest.current.signal;
+        setLoadingOlder(true);
+        try {
+            const { data } = await messagesAPI.getMessages(activeConvId, nextBefore, signal);
+            if (!signal.aborted) {
+                setMessages(previous => [...data.messages, ...previous]);
+                setNextBefore(data.nextBefore);
+            }
+        } catch {
+            if (!signal.aborted) toast.error('Failed to load older messages');
+        } finally {
+            if (!signal.aborted) setLoadingOlder(false);
+        }
+    };
 
     // Auto-scroll to bottom on new messages
     useEffect(() => {
@@ -106,6 +133,7 @@ export default function ChatPage() {
             const msgConvId = msg.conversationId;
             // If this message belongs to the currently open conversation, add it
             if (msgConvId === activeConvId) {
+                if (msg.sender?._id !== user._id) socket.emit('messages_read', { conversationId: activeConvId, messageIds: [msg._id] });
                 setMessages(prev => {
                     // Avoid duplicate by _id
                     if (prev.some(m => m._id === msg._id)) return prev;
@@ -127,6 +155,7 @@ export default function ChatPage() {
             setConversations(prev => {
                 const exists = prev.find(c => c._id === msgConvId);
                 const isReceiver = msg.receiver?._id === user._id;
+                if (!exists) return prev;
                 return [exists, ...prev.filter(c => c._id !== msgConvId)].map(c =>
                     c._id === msgConvId
                         ? { ...c, lastMessage: msg, unreadCount: c._id === activeConvId ? 0 : (isReceiver ? (c.unreadCount || 0) + 1 : c.unreadCount) }
@@ -149,10 +178,10 @@ export default function ChatPage() {
         };
 
         // Messages read receipt
-        const handleMessagesRead = ({ conversationId }) => {
+        const handleMessagesRead = ({ conversationId, messageIds = [] }) => {
             if (conversationId === activeConvId) {
                 setMessages(prev => prev.map(m =>
-                    m.sender?._id === user._id ? { ...m, isRead: true } : m
+                    messageIds.includes(m._id) ? { ...m, isRead: true } : m
                 ));
             }
         };
@@ -274,19 +303,13 @@ export default function ChatPage() {
                 ));
                 if (res.data.warning) toast(res.data.warning, { icon: '⚠️' });
                 if (listingId) setSearchParams({ id: activeConvId }, { replace: true });
-            } catch (err) {
+            } catch {
                 toast.error('Message failed to send');
             } finally {
                 setSending(false);
             }
         }
     };
-
-    // Emit read receipt when opening a conversation
-    useEffect(() => {
-        if (!activeConvId || !socket) return;
-        socket.emit('messages_read', { conversationId: activeConvId });
-    }, [activeConvId, socket, user._id]);
 
     // Warn the sender when their own message got redacted by chat guardrails
     useEffect(() => {
@@ -397,6 +420,7 @@ export default function ChatPage() {
 
                         {/* Messages List */}
                         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">
+                            {nextBefore && <button type="button" disabled={loadingOlder} onClick={loadOlder}>Load older messages</button>}
                             {msgLoading ? (
                                 <div className="flex justify-center py-4"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary-500" /></div>
                             ) : (

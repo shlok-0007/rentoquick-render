@@ -13,9 +13,11 @@ const { createBooking } = require('../src/controllers/bookingController');
 const { initSocket } = require('../src/utils/notifications');
 const { couponDiscount } = require('../src/utils/couponPricing');
 const { createBookingSchema, registerSchema } = require('../src/utils/validation');
-const { sendPasswordResetEmail } = require('../src/utils/emailService');
+const { sendVerificationEmail, sendPasswordResetEmail } = require('../src/utils/emailService');
 const { createOrder } = require('../src/controllers/razorpayController');
 const Razorpay = require('razorpay');
+const { authenticate } = require('../src/middleware/auth');
+const { generateToken } = require('../src/utils/helpers');
 
 test('coupons cannot discount more than the rental subtotal', () => {
     assert.equal(couponDiscount({ discountType: 'flat', discountValue: 70 }, 50), 50);
@@ -90,7 +92,7 @@ test('sockets join only the authenticated user room', async t => {
     const server = createServer();
     const io = initSocket(server);
     const [firstId, secondId] = [new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()];
-    t.mock.method(User, 'findById', async id => ({ _id: id, tokenVersion: 0 }));
+    t.mock.method(User, 'findById', async id => ({ _id: id, tokenVersion: 0, isEmailVerified: true }));
     const previousSecret = process.env.JWT_SECRET;
     process.env.JWT_SECRET = 'local-regression-test-secret';
     t.after(async () => {
@@ -119,6 +121,67 @@ test('sockets join only the authenticated user room', async t => {
     assert.equal((await joined)[0].userId, String(firstId));
     assert.equal(io.sockets.adapter.rooms.has(String(secondId)), false);
     first.disconnect();
+});
+
+test('Gmail sends the verification message over HTTPS from the authorized mailbox', async t => {
+    const settings = {
+        GMAIL_SENDER: 'sender@example.com',
+        GMAIL_OAUTH_CLIENT_ID: 'test-client',
+        GMAIL_OAUTH_CLIENT_SECRET: 'test-secret',
+        GMAIL_REFRESH_TOKEN: 'test-refresh',
+    };
+    for (const [key, value] of Object.entries(settings)) {
+        const previous = process.env[key];
+        process.env[key] = value;
+        t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+    }
+    const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+        if (url === 'https://oauth2.googleapis.com/token') {
+            assert.equal(options.body.get('grant_type'), 'refresh_token');
+            return new Response('{"access_token":"test-access"}');
+        }
+        assert.equal(url, 'https://gmail.googleapis.com/gmail/v1/users/sender%40example.com/messages/send');
+        assert.equal(options.headers.Authorization, 'Bearer test-access');
+        const message = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString();
+        assert.match(message, /^From: RentoQuick <sender@example\.com>/m);
+        assert.match(message, /^To: recipient@example\.com/m);
+        assert.match(message, /493756/);
+        return new Response('{"id":"sent"}');
+    });
+    assert.equal((await sendVerificationEmail('recipient@example.com', '493756')).ok, true);
+    assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('sessions require a current version and an active verified account', async t => {
+    const previous = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'local-regression-test-secret';
+    t.after(() => { if (previous === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous; });
+    const user = { _id: new mongoose.Types.ObjectId(), isEmailVerified: false, tokenVersion: 0 };
+    t.mock.method(User, 'findById', async () => user);
+    const oldToken = generateToken(user);
+    assert.equal(await authenticate(oldToken), null);
+    user.isEmailVerified = true;
+    assert.equal(await authenticate(oldToken), user);
+    user.tokenVersion++;
+    assert.equal(await authenticate(oldToken), null);
+    const freshToken = generateToken(user);
+    assert.equal(await authenticate(freshToken), user);
+    user.isSuspended = true;
+    assert.equal(await authenticate(freshToken), null);
+});
+
+test('user serialization excludes stored authentication credentials', () => {
+    const user = new User({
+        name: 'Test user', email: 'test+alias@example.technology', password: 'password',
+        emailVerificationOTP: '123456', passwordResetToken: 'reset',
+        verification: { identityDoc: 'private' },
+    });
+    assert.equal(user.validateSync(), undefined);
+    const account = user.toJSON();
+    for (const field of ['password', 'emailVerificationOTP', 'passwordResetToken', 'tokenVersion']) {
+        assert.equal(Object.hasOwn(account, field), false);
+    }
+    assert.equal(Object.hasOwn(account.verification, 'identityDoc'), false);
 });
 
 const testMongoUri = process.env.TEST_MONGO_URI;

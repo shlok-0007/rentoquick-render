@@ -15,7 +15,7 @@ const navLinks = [
 ];
 
 export default function Navbar() {
-    const { user, isAuthenticated, logout, notifications, clearNotifications, socket } = useAuth();
+    const { user, isAuthenticated, logout, notifications, clearNotifications, socket, subscribeToPush } = useAuth();
     const { t } = useLanguage();
     const navigate = useNavigate();
     const location = useLocation();
@@ -32,11 +32,13 @@ export default function Navbar() {
         return () => window.removeEventListener('scroll', handler);
     }, []);
 
-    useEffect(() => {
+    const [menuPath, setMenuPath] = useState(location.pathname);
+    if (menuPath !== location.pathname) {
+        setMenuPath(location.pathname);
         setMenuOpen(false);
         setDropOpen(false);
         setNotifOpen(false);
-    }, [location.pathname]);
+    }
 
     // Fetch unread message count
     useEffect(() => {
@@ -81,8 +83,8 @@ export default function Navbar() {
         if (search.trim()) navigate(`/listings?search=${encodeURIComponent(search.trim())}`);
     };
 
-    const handleLogout = () => {
-        logout();
+    const handleLogout = async () => {
+        await logout();
         navigate('/');
     };
 
@@ -157,6 +159,9 @@ export default function Navbar() {
                                                 <button onClick={() => clearNotifications()} className="text-[10px] font-bold text-primary-500 uppercase">Clear All</button>
                                             </div>
                                             <div className="max-h-96 overflow-y-auto">
+                                                {import.meta.env.VITE_VAPID_PUBLIC_KEY && (
+                                                    <button type="button" className="p-3 text-sm" onClick={() => subscribeToPush(true)}>Enable browser notifications</button>
+                                                )}
                                                 {notifications.length === 0 ? (
                                                     <div className="p-8 text-center text-surface-700 text-sm italic font-medium">No new notifications</div>
                                                 ) : (

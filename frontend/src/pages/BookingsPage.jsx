@@ -20,7 +20,6 @@ export default function BookingsPage() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        setLoading(true);
         const params = { page, ...(statusFilter !== 'all' && { status: statusFilter }) };
         const fetcher = tab === 'my' ? bookingsAPI.getMy(params) : bookingsAPI.getReceived(params);
         let current = true;
@@ -59,7 +58,7 @@ export default function BookingsPage() {
                     {['my', 'received'].map((t) => (
                         <button
                             key={t}
-                            onClick={() => { setTab(t); setStatusFilter('all'); setPage(1); }}
+                            onClick={() => { if (tab !== t || statusFilter !== 'all' || page !== 1) setLoading(true); setTab(t); setStatusFilter('all'); setPage(1); }}
                             className={`px-5 py-2 rounded-lg text-sm font-bold transition-all ${tab === t ? 'bg-primary-500 text-white shadow-md shadow-primary-500/20' : 'text-surface-700 hover:text-primary-500'}`}
                         >
                             {t === 'my' ? '📦 My Rentals' : '🏠 Received'}
@@ -72,7 +71,7 @@ export default function BookingsPage() {
                     {STATUS_TABS.map(s => (
                         <button
                             key={s}
-                            onClick={() => { setStatusFilter(s); setPage(1); }}
+                            onClick={() => { if (statusFilter !== s || page !== 1) setLoading(true); setStatusFilter(s); setPage(1); }}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all border-2 ${statusFilter === s ? 'bg-primary-500/10 text-primary-900 border-primary-500/20 shadow-sm' : 'glass text-surface-700 border-white/50 hover:bg-white/60'
                                 }`}
                         >
@@ -114,9 +113,9 @@ export default function BookingsPage() {
                 )}
                 {(page > 1 || hasNext) && (
                     <nav aria-label="Booking pages" className="flex justify-center gap-4 mt-6">
-                        <button disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+                        <button disabled={loading || page === 1} onClick={() => { setLoading(true); setPage(page - 1); }}>Previous</button>
                         <span>Page {page}</span>
-                        <button disabled={loading || !hasNext} onClick={() => setPage(page + 1)}>Next</button>
+                        <button disabled={loading || !hasNext} onClick={() => { setLoading(true); setPage(page + 1); }}>Next</button>
                     </nav>
                 )}
             </div>

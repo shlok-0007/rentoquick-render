@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 export default function AnalyticsPage() {
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [statementMonth, setStatementMonth] = useState(() => new Date().toISOString().slice(0, 7));
     const [exporting, setExporting] = useState(false);
 
@@ -31,23 +32,25 @@ export default function AnalyticsPage() {
 
     useEffect(() => {
         analyticsAPI.getOwner()
-            .then(res => setStats(res.data.stats))
+            .then(({ data }) => setStats({ ...data.stats, monthlyRevenueData: data.monthlyRevenue, topListings: data.topListings, bookingTrends: data.bookingTrends }))
             .catch(() => toast.error('Failed to load analytics'))
             .finally(() => setLoading(false));
-    }, []);
+    }, [loadAttempt]);
 
-    if (loading || !stats) return <div className="min-h-screen flex items-center justify-center bg-surface-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500" /></div>;
+    if (loading) return <div className="min-h-screen flex items-center justify-center bg-surface-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500" /></div>;
+
+    if (!stats) return <button className="m-8" onClick={() => { setLoading(true); setLoadAttempt(attempt => attempt + 1); }}>Retry loading analytics</button>;
 
     const totalEarnings = stats.totalEarnings || 0;
-    const monthlyRevenue = stats.monthlyRevenue?.[0]?.total || 0;
+    const monthlyRevenue = stats.monthlyRevenueData?.find(row => row._id === new Date().toISOString().slice(0, 7))?.revenue || 0;
     const monthlyData = stats.monthlyRevenueData || [];
     const topListings = stats.topListings || [];
     const bookingTrends = stats.bookingTrends || [];
-    const responseRate = stats.responseRate || 0;
+    const acceptanceRate = stats.acceptanceRate || 0;
 
     const cards = [
-        { label: 'Total Earnings', value: `₹${totalEarnings.toLocaleString()}`, icon: DollarSign, color: 'text-emerald-500', bg: 'bg-emerald-50' },
-        { label: 'Monthly Revenue', value: `₹${monthlyRevenue.toLocaleString()}`, icon: TrendingUp, color: 'text-blue-500', bg: 'bg-blue-50' },
+        { label: 'Total collected', value: `₹${totalEarnings.toLocaleString()}`, icon: DollarSign, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+        { label: 'Collected this month', value: `₹${monthlyRevenue.toLocaleString()}`, icon: TrendingUp, color: 'text-blue-500', bg: 'bg-blue-50' },
         { label: 'Active Rentals', value: stats.activeRentals || 0, icon: Calendar, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Your Listings', value: stats.totalListings || 0, icon: Package, color: 'text-purple-500', bg: 'bg-purple-50' },
     ];
@@ -94,7 +97,7 @@ export default function AnalyticsPage() {
                     <div className="lg:col-span-2 glass rounded-3xl p-8 border-white/50 shadow-xl bg-gradient-to-tr from-white to-primary-500/5">
                         <div className="flex items-center justify-between mb-8">
                             <h3 className="font-bold text-xl text-surface-950 flex items-center gap-2">
-                                <BarChart3 className="w-5 h-5 text-primary-500" /> Revenue (Last 6 Months)
+                                <BarChart3 className="w-5 h-5 text-primary-500" /> Payments collected (last 6 months)
                             </h3>
                             <span className="text-xs font-bold text-primary-500 bg-white px-3 py-1.5 rounded-full border border-primary-500/10 shadow-sm">Monthly</span>
                         </div>
@@ -109,7 +112,7 @@ export default function AnalyticsPage() {
                                                 style={{ height: `${Math.max((d.revenue / maxRevenue) * 100, 5)}%` }}
                                             >
                                                 <div className="absolute opacity-0 group-hover:opacity-100 bottom-full mb-2 left-1/2 -translate-x-1/2 bg-surface-950 text-white text-[10px] font-bold py-1 px-2 rounded whitespace-nowrap z-20 shadow-xl pointer-events-none">
-                                                    ₹{d.revenue.toLocaleString()} ({d.bookings} bookings)
+                                                    ₹{d.revenue.toLocaleString()} ({d.count} bookings)
                                                 </div>
                                             </div>
                                         </div>
@@ -138,11 +141,11 @@ export default function AnalyticsPage() {
                             <div className="space-y-4">
                                 <div className="p-4 rounded-2xl bg-white/60 border border-white">
                                     <div className="flex items-center justify-between mb-2">
-                                        <span className="text-xs font-bold text-surface-700 uppercase">Response Rate</span>
-                                        <span className={`text-xs font-bold ${responseRate >= 80 ? 'text-emerald-500' : responseRate >= 50 ? 'text-amber-500' : 'text-red-500'}`}>{responseRate}%</span>
+                                        <span className="text-xs font-bold text-surface-700 uppercase">Acceptance Rate</span>
+                                        <span className={`text-xs font-bold ${acceptanceRate >= 80 ? 'text-emerald-500' : acceptanceRate >= 50 ? 'text-amber-500' : 'text-red-500'}`}>{acceptanceRate}%</span>
                                     </div>
                                     <div className="w-full h-2 bg-surface-100 rounded-full overflow-hidden">
-                                        <div className={`h-full rounded-full transition-all ${responseRate >= 80 ? 'bg-emerald-500' : responseRate >= 50 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${responseRate}%` }} />
+                                        <div className={`h-full rounded-full transition-all ${acceptanceRate >= 80 ? 'bg-emerald-500' : acceptanceRate >= 50 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${acceptanceRate}%` }} />
                                     </div>
                                 </div>
                                 <div className="p-4 rounded-2xl bg-white/60 border border-white">

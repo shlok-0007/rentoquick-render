@@ -22,7 +22,7 @@ exports.subscribePush = async (req, res, next) => {
 exports.unsubscribePush = async (req, res, next) => {
     try {
         const { endpoint } = req.body;
-        await PushSubscription.findOneAndDelete({ 'subscription.endpoint': endpoint });
+        await PushSubscription.findOneAndDelete({ user: req.user._id, 'subscription.endpoint': endpoint });
         res.json({ success: true, message: 'Push subscription removed' });
     } catch (err) {
         next(err);

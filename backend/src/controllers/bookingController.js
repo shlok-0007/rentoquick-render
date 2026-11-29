@@ -44,7 +44,7 @@ function calcPricing(listing, startDate, endDate) {
     };
 }
 
-const reservedStatuses = ['pending', 'approved', 'active', 'confirmed', 'disputed'];
+const reservedStatuses = require('../utils/reservations');
 const PAGE_SIZE = 20;
 const getPage = value => Math.min(10000, Math.max(1, parseInt(value, 10) || 1));
 const bookingError = (status, message) => Object.assign(new Error(message), { status });
@@ -330,7 +330,7 @@ exports.getMyBookings = async (req, res, next) => {
 
         const withReviewFlag = bookings.map(b => ({
             ...b,
-            hasReview: (reviewTypesByBooking[b._id.toString()]?.has('item') && reviewTypesByBooking[b._id.toString()]?.has('owner')) || !!b.review?.rating
+            hasReview: Boolean(reviewTypesByBooking[b._id.toString()]?.has('item') && reviewTypesByBooking[b._id.toString()]?.has('owner'))
         }));
 
         res.json({ success: true, bookings: withReviewFlag, pagination: { page, hasNext } });
@@ -439,15 +439,15 @@ exports.updateBookingStatus = async (req, res, next) => {
             note: note || `Status changed to ${status}`
         });
 
-        const updated = await Booking.updateOne({ _id: booking._id, status: previousStatus }, {
-            $set: { status }, $push: { timeline: booking.timeline.at(-1).toObject() },
-        });
-        if (!updated.modifiedCount) throw bookingError(409, 'Booking changed. Please refresh.');
-        if (status === 'completed') {
-            // Increment totalRentals on the listing
-            await Listing.findByIdAndUpdate(booking.listing, { $inc: { totalRentals: 1 } });
-        }
-
+        const update = async session => {
+            const updated = await Booking.updateOne({ _id: booking._id, status: previousStatus }, {
+                $set: { status }, $push: { timeline: booking.timeline.at(-1).toObject() },
+            }, { session });
+            if (!updated.modifiedCount) throw bookingError(409, 'Booking changed. Please refresh.');
+            if (status === 'completed') await Listing.updateOne({ _id: booking.listing }, { $inc: { totalRentals: 1 } }, { session });
+        };
+        if (status === 'completed') await mongoose.connection.transaction(update);
+        else await update();
 
         // Send notification to the other party
         const listing = await Listing.findById(booking.listing).select('title');
@@ -516,45 +516,9 @@ exports.addReview = async (req, res, next) => {
             return res.status(400).json({ success: false, message: 'Can only review completed bookings' });
         }
 
-        if (booking.review && booking.review.rating) {
-            return res.status(400).json({ success: false, message: 'Review already submitted' });
-        }
-
-        // Save embedded review for backward compatibility
-        booking.review = {
-            rating: Number(rating),
-            comment,
-            timestamp: new Date()
-        };
-        await booking.save();
-
-        // Also create in the Review model for the unified system
-        try {
-            const existingReview = await Review.findOne({ booking: id, type: 'item', reviewer: req.user._id });
-            if (!existingReview) {
-                await Review.create({
-                    booking: id,
-                    listing: booking.listing,
-                    reviewer: req.user._id,
-                    type: 'item',
-                    rating: Number(rating),
-                    comment,
-                });
-            }
-        } catch (reviewErr) {
-            console.error('Error creating Review model entry:', reviewErr);
-        }
-
-        // 4.3 — Use MongoDB aggregation instead of in-memory (4.3)
-        const [agg] = await Review.aggregate([
-            { $match: { listing: booking.listing, type: 'item' } },
-            { $group: { _id: null, avg: { $avg: '$rating' }, count: { $sum: 1 } } }
-        ]);
-        await Listing.findByIdAndUpdate(booking.listing, {
-            rating: { average: agg ? Math.round(agg.avg * 10) / 10 : 0, count: agg ? agg.count : 0 }
-        });
-
-        res.json({ success: true, review: booking.review });
+        const { writeItemReview } = require('./reviewController');
+        const review = await writeItemReview(booking, req.user._id, { rating: Number(rating), comment });
+        res.json({ success: true, review: { rating: review.rating, comment: review.comment, timestamp: review.createdAt } });
     } catch (err) {
         next(err);
     }

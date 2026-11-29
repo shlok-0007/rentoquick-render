@@ -17,7 +17,7 @@ export default function SavedSearchesPage() {
         try {
             const res = await savedSearchesAPI.getAll();
             setSearches(res.data.savedSearches);
-        } catch (err) {
+        } catch {
             toast.error('Failed to load saved searches');
         } finally {
             setLoading(false);
@@ -30,7 +30,7 @@ export default function SavedSearchesPage() {
             await savedSearchesAPI.delete(id);
             setSearches(prev => prev.filter(s => s._id !== id));
             toast.success('Search deleted');
-        } catch (err) {
+        } catch {
             toast.error('Delete failed');
         }
     };
@@ -40,7 +40,7 @@ export default function SavedSearchesPage() {
             const res = await savedSearchesAPI.toggleAlert(id);
             setSearches(prev => prev.map(s => s._id === id ? res.data.savedSearch : s));
             toast.success(res.data.savedSearch.alertEnabled ? 'Alerts enabled' : 'Alerts disabled');
-        } catch (err) {
+        } catch {
             toast.error('Failed to toggle alert');
         }
     };

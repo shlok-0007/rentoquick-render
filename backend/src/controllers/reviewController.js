@@ -4,6 +4,31 @@ const Booking = require('../models/Booking');
 const Listing = require('../models/Listing');
 const User = require('../models/User');
 
+exports.writeItemReview = (booking, reviewer, data) => mongoose.connection.transaction(async session => {
+    await Listing.updateOne({ _id: booking.listing }, { $inc: { reviewVersion: 1 } }, { session, timestamps: false });
+    const current = await Booking.findOne({ _id: booking._id, status: 'completed', renter: reviewer }).session(session);
+    if (!current) throw Object.assign(new Error('Booking cannot be reviewed'), { statusCode: 409 });
+    const key = { booking: current._id, type: 'item', reviewer };
+    let review = await Review.findOne(key).session(session);
+    if (!review) {
+        const legacy = current.review?.rating ? current.review : null;
+        [review] = await Review.create([{
+            ...data, ...key, listing: current.listing,
+            ...(legacy && { rating: legacy.rating, comment: legacy.comment, createdAt: legacy.timestamp }),
+        }], { session });
+    }
+    current.review = { rating: review.rating, comment: review.comment, timestamp: review.createdAt };
+    await current.save({ session });
+    const [rating] = await Review.aggregate([
+        { $match: { listing: current.listing, type: 'item' } },
+        { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
+    ]).session(session);
+    await Listing.updateOne({ _id: current.listing }, {
+        rating: { average: Math.round(rating.average * 10) / 10, count: rating.count },
+    }, { session });
+    return review;
+});
+
 // POST /api/reviews
 exports.createReview = async (req, res, next) => {
     try {
@@ -20,7 +45,7 @@ exports.createReview = async (req, res, next) => {
         if (isOwner && (type === 'item' || type === 'owner')) return res.status(400).json({ success: false, message: 'Owners can only review renters' });
 
         const existing = await Review.findOne({ booking: bookingId, type, reviewer: req.user._id });
-        if (existing) return res.status(400).json({ success: false, message: 'Review already submitted for this type' });
+        if (existing) return res.json({ success: true, review: existing });
 
         // 3.12 — Cap photos array to 5, sanitize URLs
         const sanitizedPhotos = Array.isArray(photos)
@@ -37,6 +62,12 @@ exports.createReview = async (req, res, next) => {
         };
         if (type === 'renter') reviewData.reviewee = booking.renter;
         else if (type === 'owner') reviewData.reviewee = booking.owner;
+
+        if (type === 'item') {
+            const created = await exports.writeItemReview(booking, req.user._id, reviewData);
+            const review = await created.populate('reviewer', 'name avatar');
+            return res.status(201).json({ success: true, review });
+        }
 
         // 3.2 — Wrap in transaction
         let createdReview;

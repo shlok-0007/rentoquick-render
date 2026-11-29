@@ -32,6 +32,7 @@ const disputeSchema = new mongoose.Schema({
         enum: ['open', 'under_review', 'resolved', 'closed'],
         default: 'open',
     },
+    previousBookingStatus: String,
     resolution: {
         decision: String,
         refundAmount: Number,

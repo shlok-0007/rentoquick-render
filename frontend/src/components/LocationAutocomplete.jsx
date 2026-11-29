@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { MapPin, X, Loader2 } from 'lucide-react';
 import { useDebounce } from '../hooks/useDebounce';
 

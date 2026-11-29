@@ -63,7 +63,7 @@ exports.verifyQR = async (req, res, next) => {
 
         res.json({
             success: true,
-            message: 'Item handover confirmed. Payment will be released to the owner.',
+            message: 'Item handover confirmed.',
             booking: result.booking,
         });
     } catch (err) {

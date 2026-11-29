@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { Link } from 'react-router-dom';
 import { listingsAPI } from '../api';
 import ListingCard from '../components/listings/ListingCard';
 import { ListingCardSkeleton } from '../components/common/Skeleton';
@@ -8,11 +7,8 @@ import toast from 'react-hot-toast';
 import { Plus, Package, Edit, Trash2, Eye, ToggleLeft, ToggleRight, BarChart3 } from 'lucide-react';
 
 export default function MyListingsPage() {
-    const { user } = useAuth();
-    const navigate = useNavigate();
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [view, setView] = useState('grid');
 
     useEffect(() => {
         listingsAPI.getMy()

@@ -55,7 +55,7 @@ async function reconcilePayment(booking, paymentId) {
                 }
             }
             return Booking.findOneAndUpdate(query, {
-                $set: { ...details, status: applied ? 'extension_paid' : 'disputed' },
+                $set: { ...details, 'paymentDetails.reconciliationRequired': !applied, status: applied ? 'extension_paid' : 'disputed' },
                 $push: { timeline: applied ? timeline : { status: 'disputed', note: 'Extension payment captured after rental changed. Review required.' } },
             }, { session, new: true });
         });
@@ -65,7 +65,15 @@ async function reconcilePayment(booking, paymentId) {
         { $set: { ...details, status: 'confirmed' }, $push: { timeline } }, { new: true },
     );
     if (confirmed) return confirmed;
-    return await Booking.findOneAndUpdate(query, { $set: details, $push: { timeline } }, { new: true })
+    const closed = await Booking.findOneAndUpdate(
+        { ...query, status: { $in: closedStatuses } },
+        { $set: { ...details, 'paymentDetails.reconciliationRequired': true },
+            $push: { timeline: { status: 'paid', note: 'Payment captured after closure. Reconciliation required.' } } },
+        { new: true },
+    );
+    return closed || await Booking.findOneAndUpdate(
+        { ...query, status: { $nin: closedStatuses } }, { $set: details, $push: { timeline } }, { new: true },
+    )
         || await Booking.findOne({ _id: booking._id, paymentStatus: 'paid', transactionId: payment.id });
 }
 

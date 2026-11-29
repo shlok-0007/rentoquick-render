@@ -21,6 +21,7 @@ const readSetting = (key) =>
     (process.env[key] || '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
 
 const getHttpProvider = () => {
+    if (readSetting('GMAIL_REFRESH_TOKEN')) return 'gmail';
     if (readSetting('RESEND_API_KEY')) return 'resend';
     if (readSetting('BREVO_API_KEY')) return 'brevo';
     return null;
@@ -98,6 +99,32 @@ const readResponseBody = async (res) => {
     }
 };
 
+async function sendWithGmail({ to, subject, html }) {
+    const sender = readSetting('GMAIL_SENDER');
+    const clientId = readSetting('GMAIL_OAUTH_CLIENT_ID');
+    const clientSecret = readSetting('GMAIL_OAUTH_CLIENT_SECRET');
+    if (!sender || !clientId || !clientSecret) throw new Error('Configure Gmail sender and OAuth credentials');
+    const signal = AbortSignal.timeout(HTTP_TIMEOUT_MS);
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', signal,
+        body: new URLSearchParams({
+            client_id: clientId, client_secret: clientSecret,
+            refresh_token: readSetting('GMAIL_REFRESH_TOKEN'), grant_type: 'refresh_token',
+        }),
+    });
+    const token = await tokenResponse.json();
+    if (!tokenResponse.ok || !token.access_token) throw new Error('Gmail authorization failed (' + tokenResponse.status + ')');
+    const composer = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
+    const { message } = await composer.sendMail({ from: { name: 'RentoQuick', address: sender }, to, subject, html });
+    const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/' + encodeURIComponent(sender) + '/messages/send', {
+        method: 'POST', signal,
+        headers: { Authorization: 'Bearer ' + token.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raw: message.toString('base64url') }),
+    });
+    if (!response.ok) throw new Error('Gmail send failed (' + response.status + ')');
+    return response.json();
+}
+
 const sendWithResend = async ({ to, subject, html }) => {
     const from = getHttpSender('resend');
     const res = await fetch('https://api.resend.com/emails', {
@@ -144,6 +171,7 @@ const sendWithBrevo = async ({ to, subject, html }) => {
 
 const sendEmail = async ({ to, subject, html }) => {
     const provider = getHttpProvider();
+    if (provider === 'gmail') return sendWithGmail({ to, subject, html });
     if (provider === 'resend') return sendWithResend({ to, subject, html });
     if (provider === 'brevo') return sendWithBrevo({ to, subject, html });
 
@@ -243,6 +271,10 @@ const sendWithBudget = async (sendFn, email, arg, budgetMs) => {
 const verifyEmailConfig = async () => {
     try {
         const provider = getHttpProvider();
+        if (provider === 'gmail') {
+            console.log('Email delivery: Gmail HTTP API');
+            return;
+        }
         if (provider) {
             try {
                 getHttpSender(provider);

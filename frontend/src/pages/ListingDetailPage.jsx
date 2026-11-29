@@ -79,7 +79,7 @@ export default function ListingDetailPage() {
             setListing(listingRes.data.listing);
             setReviews(reviewsRes.data.reviews);
             setBookedDates(bookedRes.data.dates);
-        } catch (err) {
+        } catch {
             navigate('/listings');
         } finally {
             setLoading(false);

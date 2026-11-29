@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 
 /**
  * useDebounce — returns a debounced version of a value.
@@ -55,21 +55,21 @@ export function useDebouncedCallback(callback, delay = 300) {
         };
     }, []);
 
-    const debouncedFn = useCallback((...args) => {
-        if (timerRef.current) clearTimeout(timerRef.current);
+    const debouncedFn = useMemo(() => {
+        function schedule(...args) {
+            schedule.cancel();
+            timerRef.current = setTimeout(() => {
+                timerRef.current = null;
+                callbackRef.current(...args);
+            }, delay);
+        }
 
-        timerRef.current = setTimeout(() => {
-            callbackRef.current(...args);
-        }, delay);
-    }, [delay]);
-
-    // Allow manual flush (e.g. on unmount or form submit)
-    debouncedFn.cancel = useCallback(() => {
-        if (timerRef.current) {
+        schedule.cancel = () => {
             clearTimeout(timerRef.current);
             timerRef.current = null;
-        }
-    }, []);
+        };
+        return schedule;
+    }, [delay]);
 
     return debouncedFn;
 }

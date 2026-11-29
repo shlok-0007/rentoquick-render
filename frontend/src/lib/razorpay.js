@@ -81,7 +81,7 @@ export async function initiatePayment({ bookingId, user, listingTitle, onDismiss
     // 1) Make sure the script is loaded
     try {
         await loadRazorpay();
-    } catch (err) {
+    } catch {
         throw new Error('Could not load the payment gateway. Please check your internet connection and try again.');
     }
 

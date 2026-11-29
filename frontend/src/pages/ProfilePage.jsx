@@ -86,7 +86,7 @@ export default function ProfilePage() {
 
     // Fetch user reviews when tab is active
     useEffect(() => {
-        if (activeTab === 'reviews' && user?._id && userReviews.length === 0) {
+        if (activeTab === 'reviews' && user?._id) {
             setReviewsLoading(true);
             reviewsAPI.getUser(user._id)
                 .then(res => setUserReviews(res.data.reviews || []))

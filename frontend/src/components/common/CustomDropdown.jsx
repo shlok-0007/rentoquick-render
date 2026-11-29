@@ -66,7 +66,7 @@ export default function CustomDropdown({
         if (open && searchable && searchRef.current) {
             searchRef.current.focus();
         }
-        if (!open) setQuery('');
+
     }, [open, searchable]);
 
     // Keyboard support: Esc to close
@@ -100,7 +100,7 @@ export default function CustomDropdown({
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 disabled={disabled}
-                onClick={() => !disabled && setOpen(o => !o)}
+                onClick={() => { if (!disabled) { setOpen(!open); if (open) setQuery(''); } }}
                 onKeyDown={handleKeyDown}
                 className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white transition-all font-medium text-left ${error ? 'border-red-400 ring-2 ring-red-100' : 'border-primary-500/10'} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-primary-500/30'}`}
             >

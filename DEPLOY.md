@@ -94,6 +94,10 @@ responding, the frontend's 15s axios timeout fired first and showed
 
 Set **one** of these HTTPS email providers in Render:
 
+For Gmail delivery over HTTPS, enable the Gmail API in Google Cloud and authorize the sender mailbox with the `https://www.googleapis.com/auth/gmail.send` scope and offline access. Set `GMAIL_SENDER`, `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN` in the Render service. Gmail takes precedence when its refresh token is set. Save and deploy, then verify delivery from the sender to another inbox. [Gmail API setup](https://developers.google.com/workspace/gmail/api/guides/sending) ? [Google OAuth offline access](https://developers.google.com/identity/protocols/oauth2/web-server#offline)
+
+Late payment captures on closed bookings appear in the admin reconciliation count. The admin bookings API accepts `?reconciliation=true` to return the affected records. A dispute refund decision records an amount for review. Settlement must be reconciled with the payment provider.
+
 - `RESEND_API_KEY` — from <https://resend.com> (free tier available), plus
   `EMAIL_FROM="RentoQuick <no-reply@yourdomain.com>"`. For testing,
   `onboarding@resend.dev` only delivers to the Resend account owner.
@@ -123,6 +127,8 @@ production; setting it points the app at a different host.
 - Verify: `curl https://<service>.onrender.com/api/health`.
 
 ## Checkout and release verification
+
+Review existing inactive listings before any reactivation. Older deletions used only the inactive flag, so those rows require manual classification. Retrying an embedded-only review through the booking or item-review flow restores the original review in the canonical collection.
 
 Checkout and rental extensions use MongoDB transactions. Use MongoDB Atlas or a
 replica set for these flows. The local Docker Compose configuration initializes

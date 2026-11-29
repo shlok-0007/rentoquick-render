@@ -12,7 +12,7 @@ const userSchema = new mongoose.Schema({
         required: [true, 'Please add an email'],
         unique: true,
         match: [
-            /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
             'Please add a valid email',
         ],
     },
@@ -49,12 +49,12 @@ const userSchema = new mongoose.Schema({
         default: false,
     },
     // Email verification
-    emailVerificationOTP: String,
-    emailVerificationExpires: Date,
+    emailVerificationOTP: { type: String, select: false },
+    emailVerificationExpires: { type: Date, select: false },
     isEmailVerified: { type: Boolean, default: false },
     // Password reset
-    passwordResetToken: String,
-    passwordResetExpires: Date,
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
     // Verification badges
     verification: {
         email: { type: Boolean, default: false },
@@ -76,6 +76,7 @@ const userSchema = new mongoose.Schema({
         type: Number,
         default: 0,
     },
+    isSuspended: { type: Boolean, default: false },
     tokenVersion: {
         type: Number,
         default: 0,
@@ -92,6 +93,11 @@ const userSchema = new mongoose.Schema({
     ],
 }, {
     timestamps: true,
+    toJSON: { transform(_doc, ret) {
+        for (const field of ['password', 'emailVerificationOTP', 'emailVerificationExpires', 'passwordResetToken', 'passwordResetExpires', 'tokenVersion', '__v']) delete ret[field];
+        if (ret.verification) delete ret.verification.identityDoc;
+        return ret;
+    } },
 });
 
 // ════════════════════════════════════════════════════════════════════

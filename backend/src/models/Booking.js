@@ -64,6 +64,7 @@ const bookingSchema = new mongoose.Schema({
     // orderId is set at order-creation time, the rest are filled in when
     // the verify endpoint confirms the signature.
     paymentDetails: {
+        reconciliationRequired: { type: Boolean, default: false },
         orderId: { type: String, trim: true, sparse: true, index: true },
         paymentId: { type: String, trim: true },
         signature: { type: String, trim: true },
@@ -101,6 +102,7 @@ const bookingSchema = new mongoose.Schema({
         reason: String,
         timestamp: Date,
     },
+    handoverConfirmedAt: Date,
     review: {
         rating: { type: Number, min: 1, max: 5 },
         comment: String,

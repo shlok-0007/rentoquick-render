@@ -86,6 +86,9 @@ const listingSchema = new mongoose.Schema({
         default: 0,
     },
     reservationVersion: { type: Number, default: 0, select: false },
+    deletedAt: Date,
+    moderationPending: { type: Boolean, default: false },
+    reviewVersion: { type: Number, default: 0, select: false },
     isActive: {
         type: Boolean,
         default: true,
@@ -198,6 +201,7 @@ listingSchema.index({ totalRentals: -1 }, { name: 'idx_total_rentals' });
 
 // 4.8 — Sync pre-save (no async needed) + crypto slug for more entropy
 listingSchema.pre('save', function () {
+    if (this.isNew && !this.isActive) this.moderationPending = true;
 
     if (!this.isModified('title') || this.slug) {
         return;

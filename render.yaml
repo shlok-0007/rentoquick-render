@@ -76,6 +76,14 @@ services:
       # so Gmail/nodemailer silently hangs for 2–3 min and the OTP never arrives.
       # Use an HTTPS email API instead: set RESEND_API_KEY or BREVO_API_KEY.
       # SMTP vars below remain for local dev / paid instances.
+      - key: GMAIL_SENDER
+        sync: false
+      - key: GMAIL_OAUTH_CLIENT_ID
+        sync: false
+      - key: GMAIL_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: BREVO_API_KEY

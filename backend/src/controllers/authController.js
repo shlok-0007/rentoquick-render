@@ -1,4 +1,5 @@
-const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
+const { getIO } = require('../utils/notifications');
 const crypto = require('crypto');
 const User = require('../models/User');
 const { generateToken } = require('../utils/helpers');
@@ -10,6 +11,13 @@ const { isCloudinaryConfigured } = require('../utils/cloudinary');
 // outbound SMTP). The account is already created at this point, so a slow
 // email must never make the UI report "Registration failed".
 const EMAIL_RESPONSE_BUDGET_MS = Number(process.env.EMAIL_RESPONSE_BUDGET_MS) || 8000;
+const accountFields = '_id name email avatar bio phone location role isVerified isEmailVerified verification referralCode referralCredits rating wishlist createdAt';
+
+async function revokeSessions(user) {
+    user.$inc('tokenVersion', 1);
+    await user.save();
+    getIO()?.in('session:' + user._id).disconnectSockets(true);
+}
 
 // POST /api/auth/register
 exports.register = async (req, res, next) => {
@@ -29,22 +37,21 @@ exports.register = async (req, res, next) => {
 
         const userData = { name, email, password, phone };
 
-        // Handle referral
-        if (referralCode) {
-            const referrer = await User.findOne({ referralCode: referralCode.toUpperCase() });
-            if (referrer) {
-                userData.referredBy = referrer._id;
-                referrer.referralCredits = (referrer.referralCredits || 0) + 50;
-                await referrer.save();
-            }
-        }
-
         // Generate OTP
         const otp = crypto.randomInt(100000, 1000000).toString();
         userData.emailVerificationOTP = otp;
         userData.emailVerificationExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
 
-        const user = await User.create(userData);
+        const user = referralCode
+            ? await mongoose.connection.transaction(async session => {
+                const referrer = await User.findOneAndUpdate(
+                    { referralCode: referralCode.toUpperCase() },
+                    { $inc: { referralCredits: 50 } }, { session },
+                );
+                const [created] = await User.create([{ ...userData, referredBy: referrer?._id }], { session });
+                return created;
+            })
+            : await User.create(userData);
 
         // Send OTP email (bounded so a blocked/slow provider can't stall the request)
         const emailResult = await sendWithBudget(sendVerificationEmail, user.email, otp, EMAIL_RESPONSE_BUDGET_MS);
@@ -104,7 +111,7 @@ exports.resetPassword = async (req, res, next) => {
         const user = await User.findOne({
             passwordResetToken: hashedToken,
             passwordResetExpires: { $gt: Date.now() },
-        });
+        }).select('+passwordResetToken +passwordResetExpires');
 
         if (!user) {
             return res.status(400).json({ success: false, message: 'Invalid or expired reset token' });
@@ -113,7 +120,7 @@ exports.resetPassword = async (req, res, next) => {
         user.password = password;
         user.passwordResetToken = undefined;
         user.passwordResetExpires = undefined;
-        await user.save();
+        await revokeSessions(user);
 
         res.json({ success: true, message: 'Password reset successfully' });
     } catch (err) {
@@ -136,6 +143,7 @@ exports.googleLogin = async (req, res, next) => {
         const payload = ticket.getPayload();
         const { email, name, picture, email_verified } = payload;
 
+        if (!email_verified || !email) return res.status(401).json({ success: false, message: 'Google email verification required' });
         let user = await User.findOne({ email: email.toLowerCase() });
 
         if (!user) {
@@ -149,8 +157,10 @@ exports.googleLogin = async (req, res, next) => {
             });
         }
 
-        const token = generateToken(user._id);
-        const userSafe = await User.findById(user._id);
+        if (user.isSuspended) return res.status(403).json({ success: false, message: 'Account suspended' });
+        if (!user.isEmailVerified) return res.json({ success: true, requiresVerification: true, email: user.email });
+        const token = generateToken(user);
+        const userSafe = await User.findById(user._id).select(accountFields);
 
         res.json({ success: true, token, user: userSafe });
     } catch (err) {
@@ -177,8 +187,10 @@ exports.login = async (req, res, next) => {
             return res.status(401).json({ success: false, message: 'Invalid credentials' });
         }
 
-        const token = generateToken(user._id);
-        const userSafe = await User.findById(user._id);
+        if (user.isSuspended) return res.status(403).json({ success: false, message: 'Account suspended' });
+        if (!user.isEmailVerified) return res.json({ success: true, requiresVerification: true, email: user.email });
+        const token = generateToken(user);
+        const userSafe = await User.findById(user._id).select(accountFields);
         res.json({ success: true, token, user: userSafe });
     } catch (err) {
         next(err);
@@ -188,7 +200,7 @@ exports.login = async (req, res, next) => {
 // GET /api/auth/me
 exports.getMe = async (req, res, next) => {
     try {
-        const user = await User.findById(req.user._id);
+        const user = await User.findById(req.user._id).select(accountFields);
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
         res.json({ success: true, user });
     } catch (err) {
@@ -210,7 +222,7 @@ exports.updateProfile = async (req, res, next) => {
         const user = await User.findByIdAndUpdate(req.user._id, updates, {
             new: true,
             runValidators: true,
-        });
+        }).select(accountFields);
         res.json({ success: true, user });
     } catch (err) {
         next(err);
@@ -228,7 +240,7 @@ exports.changePassword = async (req, res, next) => {
         if (!match) return res.status(401).json({ success: false, message: 'Current password is incorrect' });
 
         user.password = newPassword;
-        await user.save();
+        await revokeSessions(user);
 
         res.json({ success: true, message: 'Password updated successfully' });
     } catch (err) {
@@ -263,7 +275,7 @@ exports.toggleWishlist = async (req, res, next) => {
 exports.getPublicProfile = async (req, res, next) => {
     try {
         const user = await User.findById(req.params.id).select(
-            '-password -emailVerificationOTP -emailVerificationExpires -passwordResetToken -passwordResetExpires -verification'
+            'name avatar bio location rating isVerified createdAt'
         );
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
         res.json({ success: true, user });
@@ -276,10 +288,11 @@ exports.getPublicProfile = async (req, res, next) => {
 exports.verifyEmail = async (req, res, next) => {
     try {
         const { email, otp } = req.body;
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const user = await User.findOne({ email: email.toLowerCase() }).select('+emailVerificationOTP +emailVerificationExpires');
 
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
+        if (user.isSuspended) return res.status(403).json({ success: false, message: 'Account suspended' });
         if (user.isEmailVerified) {
             return res.status(400).json({ success: false, message: 'Email already verified' });
         }
@@ -299,8 +312,10 @@ exports.verifyEmail = async (req, res, next) => {
         await user.save();
 
         // Generate token after successful verification
-        const token = generateToken(user._id);
-        const userSafe = await User.findById(user._id);
+        if (user.isSuspended) return res.status(403).json({ success: false, message: 'Account suspended' });
+        if (!user.isEmailVerified) return res.json({ success: true, requiresVerification: true, email: user.email });
+        const token = generateToken(user);
+        const userSafe = await User.findById(user._id).select(accountFields);
 
         res.json({ success: true, message: 'Email verified successfully', token, user: userSafe });
     } catch (err) {
@@ -363,7 +378,7 @@ exports.uploadAvatar = async (req, res, next) => {
             req.user._id,
             { avatar: avatarUrl },
             { new: true }
-        );
+        ).select(accountFields);
 
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { adminAPI, disputesAPI } from '../api';
+import { adminAPI } from '../api';
 import { Users, Package, BarChart3, TrendingUp, CheckCircle, XCircle, ShieldAlert, Ban, UserCheck, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -25,7 +25,7 @@ export default function AdminDashboard() {
                 setListings(listingsRes.data.listings || []);
                 setHasMoreListings(listingsRes.data.pagination?.hasNext || false);
                 setUsers(usersRes.data.users || []);
-            } catch (err) {
+            } catch {
                 toast.error('Failed to load admin data');
             } finally {
                 setLoading(false);
@@ -48,9 +48,9 @@ export default function AdminDashboard() {
     const handleApprove = async (id) => {
         try {
             await adminAPI.approveListing(id);
-            setListings(prev => prev.map(l => l._id === id ? { ...l, isActive: true } : l));
+            setListings(prev => prev.map(l => l._id === id ? { ...l, isActive: true, moderationPending: false } : l));
             toast.success('Listing approved!');
-        } catch (err) {
+        } catch {
             toast.error('Failed to approve listing');
         }
     };
@@ -61,7 +61,7 @@ export default function AdminDashboard() {
             await adminAPI.deleteListing(id);
             setListings(prev => prev.filter(l => l._id !== id));
             toast.success('Listing deleted');
-        } catch (err) {
+        } catch {
             toast.error('Failed to delete listing');
         }
     };
@@ -69,9 +69,9 @@ export default function AdminDashboard() {
     const handleSuspendUser = async (id) => {
         try {
             await adminAPI.suspendUser(id);
-            setUsers(prev => prev.map(u => u._id === id ? { ...u, isVerified: false } : u));
+            setUsers(prev => prev.map(u => u._id === id ? { ...u, isSuspended: true } : u));
             toast.success('User suspended');
-        } catch (err) {
+        } catch {
             toast.error('Failed to suspend user');
         }
     };
@@ -79,9 +79,9 @@ export default function AdminDashboard() {
     const handleActivateUser = async (id) => {
         try {
             await adminAPI.activateUser(id);
-            setUsers(prev => prev.map(u => u._id === id ? { ...u, isVerified: true } : u));
+            setUsers(prev => prev.map(u => u._id === id ? { ...u, isSuspended: false } : u));
             toast.success('User activated');
-        } catch (err) {
+        } catch {
             toast.error('Failed to activate user');
         }
     };
@@ -91,6 +91,7 @@ export default function AdminDashboard() {
     const cards = [
         { label: 'Total Users', value: stats.totalUsers || 0, icon: Users, color: 'text-blue-500', bg: 'bg-blue-50' },
         { label: 'Total Listings', value: stats.totalListings || 0, icon: Package, color: 'text-purple-500', bg: 'bg-purple-50' },
+        { label: 'Payments to reconcile', value: stats.paymentReconciliations || 0, icon: ShieldAlert, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Total Bookings', value: stats.totalBookings || 0, icon: BarChart3, color: 'text-emerald-500', bg: 'bg-emerald-50' },
         { label: 'Paid Booking Volume', value: `₹${(stats.revenue?.[0]?.total || 0).toLocaleString()}`, icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Deposits Collected', value: '₹' + (stats.revenue?.[0]?.deposit || 0).toLocaleString(), icon: TrendingUp, color: 'text-amber-500', bg: 'bg-amber-50' },
@@ -162,7 +163,7 @@ export default function AdminDashboard() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-primary-500/5">
-                                        {listings.filter(l => !l.isActive).map(listing => (
+                                        {listings.filter(l => l.moderationPending && !l.isActive).map(listing => (
                                             <tr key={listing._id} className="hover:bg-primary-500/5 transition-colors">
                                                 <td className="px-6 py-4">
                                                     <div className="flex items-center gap-3">
@@ -192,7 +193,7 @@ export default function AdminDashboard() {
                                                 </td>
                                             </tr>
                                         ))}
-                                        {listings.filter(l => !l.isActive).length === 0 && (
+                                        {listings.filter(l => l.moderationPending && !l.isActive).length === 0 && (
                                             <tr>
                                                 <td colSpan="4" className="px-6 py-12 text-center text-surface-700 font-medium italic">All caught up! No pending listings.</td>
                                             </tr>
@@ -213,7 +214,7 @@ export default function AdminDashboard() {
                                     </div>
                                     <div className="p-4 rounded-2xl bg-white/60 border border-white">
                                         <p className="text-[10px] font-bold text-amber-500 uppercase mb-1">Pending Reviews</p>
-                                        <p className="text-sm font-medium text-surface-950">{listings.filter(l => !l.isActive).length} items waiting for manual review.</p>
+                                        <p className="text-sm font-medium text-surface-950">{listings.filter(l => l.moderationPending && !l.isActive).length} items waiting for manual review.</p>
                                     </div>
                                 </div>
                             </section>
@@ -257,8 +258,8 @@ export default function AdminDashboard() {
                                                 <span className={`badge font-bold text-[10px] uppercase ${user.role === 'admin' ? 'status-active' : 'status-pending'}`}>{user.role}</span>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`badge font-bold text-[10px] uppercase ${user.isVerified ? 'status-completed' : 'status-cancelled'}`}>
-                                                    {user.isVerified ? 'Active' : 'Suspended'}
+                                                <span className={`badge font-bold text-[10px] uppercase ${!user.isSuspended ? 'status-completed' : 'status-cancelled'}`}>
+                                                    {!user.isSuspended ? 'Active' : 'Suspended'}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-xs text-surface-700 font-medium">
@@ -267,7 +268,7 @@ export default function AdminDashboard() {
                                             <td className="px-6 py-4 text-right">
                                                 {user.role !== 'admin' && (
                                                     <div className="flex gap-2 justify-end">
-                                                        {user.isVerified ? (
+                                                        {!user.isSuspended ? (
                                                             <button onClick={() => handleSuspendUser(user._id)} className="px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-red-500/20 text-red-500 hover:bg-red-500/5 transition-all flex items-center gap-1">
                                                                 <Ban className="w-3 h-3" /> Suspend
                                                             </button>
@@ -330,12 +331,12 @@ export default function AdminDashboard() {
                                             <td className="px-6 py-4 text-sm text-surface-950 font-medium">{listing.owner?.name}</td>
                                             <td className="px-6 py-4">
                                                 <span className={`badge font-bold text-[10px] uppercase ${listing.isActive ? 'status-completed' : 'status-pending'}`}>
-                                                    {listing.isActive ? 'Active' : 'Pending'}
+                                                    {listing.isActive ? 'Active' : listing.moderationPending ? 'Pending' : 'Inactive'}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex gap-2 justify-end">
-                                                    {!listing.isActive && (
+                                                    {!listing.isActive && listing.moderationPending && (
                                                         <button onClick={() => handleApprove(listing._id)} className="px-3 py-1.5 rounded-xl btn-primary text-xs font-bold shadow-lg shadow-primary-500/20 relative z-10">
                                                             <span className="relative z-10">Approve</span>
                                                         </button>

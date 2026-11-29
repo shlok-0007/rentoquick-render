@@ -1,3 +1,5 @@
+const { getIO } = require('../utils/notifications');
+const { Types } = require('mongoose');
 const User = require('../models/User');
 const Message = require('../models/Message');
 const FlaggedMessage = require('../models/FlaggedMessage');
@@ -127,18 +129,24 @@ exports.getMessages = async (req, res, next) => {
             return res.status(403).json({ success: false, message: 'Not authorized' });
         }
 
-        const messages = await Message.find({ conversationId })
-            .sort('createdAt')
-            .populate('sender', 'name avatar')
-            .populate('listing', 'title images pricePerDay');
-
-        // Mark as read
-        await Message.updateMany(
-            { conversationId, receiver: userId, isRead: false },
-            { isRead: true }
-        );
-
-        res.json({ success: true, messages });
+        const filter = { conversationId };
+        if (req.query.before) {
+            if (!Types.ObjectId.isValid(req.query.before)) return res.status(400).json({ success: false, message: 'Invalid history cursor' });
+            const anchor = await Message.findOne({ conversationId, _id: req.query.before }).select('createdAt');
+            if (!anchor) return res.status(404).json({ success: false, message: 'History cursor not found' });
+            filter.$or = [{ createdAt: { $lt: anchor.createdAt } }, { createdAt: anchor.createdAt, _id: { $lt: anchor._id } }];
+        }
+        const page = await Message.find(filter).sort({ createdAt: -1, _id: -1 }).limit(51)
+            .populate('sender', 'name avatar').populate('listing', 'title images pricePerDay');
+        const hasMore = page.length > 50;
+        const messages = page.slice(0, 50).reverse();
+        const ids = messages.filter(message => message.receiver.equals(userId) && !message.isRead).map(message => message._id);
+        if (ids.length) {
+            await Message.updateMany({ conversationId, receiver: userId, _id: { $in: ids } }, { isRead: true });
+            const peer = conversationId.split('-').find(id => id !== String(userId));
+            if (peer) getIO()?.to(peer).emit('messages_read', { conversationId, readBy: userId, messageIds: ids });
+        }
+        res.json({ success: true, messages, nextBefore: hasMore ? messages[0]._id : null });
     } catch (err) {
         next(err);
     }

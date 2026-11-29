@@ -7,7 +7,7 @@
  *   1. Owner requests QR → service checks paymentStatus === 'paid'
  *   2. QR encodes booking ID, owner, renter, listing info as a JWT (1 hr expiry)
  *   3. Renter scans QR → service verifies JWT + marks handover confirmed
- *   4. Platform releases payment to owner only after QR confirmation
+ *   4. The booking records renter confirmation of the handover
  *
  * If payment was done offline (paymentStatus !== 'paid'), QR generation
  * is refused with a clear error message.
@@ -151,21 +151,25 @@ async function verifyHandoverQR(qrToken, scannerId) {
         return { success: false, error: `Booking is in "${booking.status}" state. Cannot confirm handover.` };
     }
 
-    booking.status = 'active';
-    booking.timeline.push({
-        status: 'handover_confirmed',
-        timestamp: new Date(),
-        note: 'Renter confirmed item receipt via QR scan. Platform payment will be released to owner.',
-    });
-
-    await booking.save();
+    const confirmed = await Booking.findOneAndUpdate({
+        _id: booking._id, renter: scannerId, paymentStatus: 'paid',
+        status: { $in: ['confirmed', 'active'] }, handoverConfirmedAt: null,
+        'timeline.status': { $ne: 'handover_confirmed' },
+    }, {
+        $set: { status: 'active', handoverConfirmedAt: new Date() },
+        $push: { timeline: { status: 'handover_confirmed', note: 'Renter confirmed item receipt via QR scan.' } },
+    }, { new: true });
+    const current = confirmed || await Booking.findById(booking._id);
+    const handoverConfirmedAt = current?.handoverConfirmedAt
+        || current?.timeline.find(event => event.status === 'handover_confirmed')?.timestamp;
+    if (!handoverConfirmedAt) return { success: false, error: 'Booking changed. Please refresh.' };
 
     return {
         success: true,
         booking: {
             id: booking._id,
-            status: booking.status,
-            handoverConfirmedAt: new Date(),
+            status: current.status,
+            handoverConfirmedAt,
             listingTitle: decoded.listingTitle,
         },
     };

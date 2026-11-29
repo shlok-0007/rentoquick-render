@@ -69,7 +69,11 @@ export default function LoginPage() {
 
     const handleGoogleSuccess = useCallback(async (credentialResponse) => {
         try {
-            await googleLogin(credentialResponse.credential);
+            const result = await googleLogin(credentialResponse.credential);
+            if (result?.requiresVerification) {
+                navigate('/verify-email', { state: { email: result.email } });
+                return;
+            }
             toast.success('Welcome back! 👋');
             navigate('/');
         } catch {

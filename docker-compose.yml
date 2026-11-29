@@ -36,7 +36,6 @@ services:
       - REDIS_PORT=6379
       - REDIS_URL=redis://redis:6379 
       # Provided via ./backend/.env (env_file above) — never hardcode keys here
-      - GROQ_API_KEY=${GROQ_API_KEY}
     depends_on:
       mongodb:
         condition: service_healthy
@@ -60,6 +59,7 @@ services:
       - ./frontend/.env 
     environment:
       - VITE_API_URL=http://localhost:5000
+      - API_PROXY_TARGET=http://backend:5000
     depends_on:
       - backend
     volumes:

@@ -53,7 +53,7 @@ export const authAPI = {
 
 // ──── Listings ────────────────────────────────────────
 export const listingsAPI = {
-    getAll: (params) => api.get('/listings', { params }),
+    getAll: (params, signal) => api.get('/listings', { params, signal }),
     getFeatured: () => api.get('/listings/featured'),
     getMy: () => api.get('/listings/my'),
     getOne: (id) => api.get(`/listings/${id}`),
@@ -170,7 +170,7 @@ export const aiAPI = {
 export const messagesAPI = {
     send: (data) => api.post('/messages', data),
     getConversations: () => api.get('/messages/conversations'),
-    getMessages: (conversationId) => api.get(`/messages/${conversationId}`),
+    getMessages: (conversationId, before, signal) => api.get(`/messages/${conversationId}`, { params: { before }, signal }),
 };
 
 export const notificationsAPI = {

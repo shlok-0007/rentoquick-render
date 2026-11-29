@@ -180,6 +180,7 @@ function PaginationControls({ currentPage, totalPages, onPageChange }) {
 export default function ListingsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const [listings, setListings] = useState([]);
+    const [listingsError, setListingsError] = useState(false);
     const [pagination, setPagination] = useState({});
     const [loading, setLoading] = useState(true);
     const [filtersOpen, setFiltersOpen] = useState(false);
@@ -227,7 +228,8 @@ export default function ListingsPage() {
         try {
             const params = {};
             searchParams.forEach((v, k) => { if (v) params[k] = v; });
-            const res = await listingsAPI.getAll(params);
+            setListingsError(false);
+            const res = await listingsAPI.getAll(params, controller.signal);
             if (!controller.signal.aborted) {
                 setListings(res.data.listings || []);
                 setPagination(res.data.pagination || {});
@@ -235,6 +237,7 @@ export default function ListingsPage() {
         } catch {
             if (!controller.signal.aborted) {
                 setListings([]);
+                setListingsError(true);
             }
         } finally {
             if (!controller.signal.aborted) {
@@ -371,7 +374,9 @@ export default function ListingsPage() {
 
                     {/* Listings Grid */}
                     <div className="flex-1">
-                        {loading ? (
+                        {listingsError ? (
+                            <button type="button" onClick={fetchListings}>Retry loading listings</button>
+                        ) : loading ? (
                             <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
                                 {Array(6).fill(0).map((_, i) => <ListingCardSkeleton key={i} />)}
                             </div>

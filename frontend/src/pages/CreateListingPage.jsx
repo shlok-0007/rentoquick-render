@@ -160,7 +160,7 @@ export default function CreateListingPage() {
         } finally {
             setAiLoading(false);
         }
-    }, [form.title, saveAiSuggestion]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [form.title, saveAiSuggestion]);
 
     // ── Smart Product Suggestion handler ──────────────────────────────
     const handleProductSelect = (product) => {
@@ -236,7 +236,7 @@ export default function CreateListingPage() {
 
             update('images', [...form.images, ...uploadedImages]);
             toast.success('Images uploaded!');
-        } catch (err) {
+        } catch {
             toast.error('Image upload failed');
         } finally {
             setLoading(false);

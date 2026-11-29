@@ -53,7 +53,9 @@ exports.getOwnerAnalytics = async (req, res, next) => {
     try {
         const ownerId = req.user._id;
         const windowStart = new Date();
-        windowStart.setMonth(windowStart.getMonth() - ANALYTICS_WINDOW_MONTHS);
+        windowStart.setUTCDate(1);
+        windowStart.setUTCHours(0, 0, 0, 0);
+        windowStart.setUTCMonth(windowStart.getUTCMonth() - (ANALYTICS_WINDOW_MONTHS - 1));
 
         // 4.2 — Run all independent queries in parallel
         const [
@@ -68,8 +70,10 @@ exports.getOwnerAnalytics = async (req, res, next) => {
             Booking.countDocuments({ owner: ownerId, status: 'active' }),
             Listing.countDocuments({ owner: ownerId }),
             Booking.aggregate([
-                { $match: { owner: ownerId, paymentStatus: 'paid', createdAt: { $gte: windowStart } } },
-                { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, revenue: { $sum: '$pricing.totalAmount' }, count: { $sum: 1 } } },
+                { $match: { owner: ownerId, paymentStatus: 'paid' } },
+                { $addFields: { paidAt: { $ifNull: ['$paymentDetails.verifiedAt', '$createdAt'] } } },
+                { $match: { paidAt: { $gte: windowStart } } },
+                { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$paidAt' } }, revenue: { $sum: '$pricing.totalAmount' }, count: { $sum: 1 } } },
                 { $sort: { _id: 1 } }
             ]),
             Listing.find({ owner: ownerId, isActive: true }).sort('-views').limit(5)

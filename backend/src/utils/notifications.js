@@ -3,6 +3,9 @@ const webpush = require('web-push');
 const Notification = require('../models/Notification');
 const PushSubscription = require('../models/PushSubscription');
 
+const { authenticate } = require('../middleware/auth');
+const jwt = require('jsonwebtoken');
+
 let io;
 const onlineUsers = new Map(); // userId -> Set of socketIds
 
@@ -28,14 +31,12 @@ const initSocket = (server) => {
         try {
             const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace('Bearer ', '');
             if (token) {
-                const jwt = require('jsonwebtoken');
-                const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-                const User = require('../models/User');
-                const user = await User.findById(decoded.id);
-                if (user && (decoded.v === undefined || decoded.v === user.tokenVersion)) {
+                const user = await authenticate(token);
+                if (user) {
                     socket.userId = user._id.toString();
                     socket.userName = user.name;
                     socket.userAvatar = user.avatar;
+                    socket.sessionExpiry = jwt.decode(token).exp;
                 }
             }
         } catch (err) {
@@ -46,6 +47,8 @@ const initSocket = (server) => {
 
     io.on('connection', (socket) => {
         console.log('New client connected:', socket.id);
+        socket.join('session:' + socket.userId);
+        const expiryTimer = socket.sessionExpiry && setTimeout(() => socket.disconnect(true), Math.max(0, socket.sessionExpiry * 1000 - Date.now()));
         let currentUserId = null;
 
         // ── Join user room & track online status ──
@@ -170,22 +173,24 @@ const initSocket = (server) => {
         });
 
         // ── Message read receipt ──
-        socket.on('messages_read', async ({ conversationId }) => {
+        socket.on('messages_read', async ({ conversationId, messageIds }) => {
             try {
                 // Use the authenticated socket user, never a client-supplied ID —
                 // otherwise any connected user could mark other people's conversations as read.
                 const readerId = socket.userId;
-                if (!readerId || !conversationId || !conversationId.split('-').includes(readerId)) return;
+                if (!readerId || typeof conversationId !== 'string' || !conversationId.split('-').includes(readerId)
+                    || !Array.isArray(messageIds) || !messageIds.length || messageIds.length > 50
+                    || !messageIds.every(id => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id))) return;
 
                 const Message = require('../models/Message');
                 await Message.updateMany(
-                    { conversationId, receiver: readerId, isRead: false },
+                    { conversationId, receiver: readerId, isRead: false, _id: { $in: messageIds } },
                     { isRead: true }
                 );
                 // Notify the other person in the conversation
                 const otherUserId = conversationId.split('-').find(id => id !== readerId);
                 if (otherUserId) {
-                    io.to(otherUserId).emit('messages_read', { conversationId, readBy: readerId });
+                    io.to(otherUserId).emit('messages_read', { conversationId, readBy: readerId, messageIds });
                 }
             } catch (err) {
                 console.error('Error handling messages_read:', err);
@@ -206,6 +211,7 @@ const initSocket = (server) => {
 
         // ── Handle disconnect ──
         socket.on('disconnect', () => {
+            clearTimeout(expiryTimer);
             console.log('Client disconnected:', socket.id);
             if (currentUserId && onlineUsers.has(currentUserId)) {
                 onlineUsers.get(currentUserId).delete(socket.id);

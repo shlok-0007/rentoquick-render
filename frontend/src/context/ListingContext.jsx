@@ -54,6 +54,7 @@ export function ListingProvider({ children }) {
  * Hook to access the Listing context.
  * Must be used within a ListingProvider.
  */
+// eslint-disable-next-line react-refresh/only-export-components
 export function useListingContext() {
   const context = useContext(ListingContext);
   if (!context) {

@@ -4,6 +4,10 @@ const { isCloudinaryConfigured } = require('../utils/cloudinary');
 const axios = require('axios');
 const { scoreRentability } = require('../services/rentabilityScorer');
 
+const reservedStatuses = require('../utils/reservations');
+const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const positiveInteger = (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
+
 const PAGE_SIZE = 12;
 const MAX_PAGE_LIMIT = 50; // Hard ceiling to prevent unbounded queries
 
@@ -15,7 +19,7 @@ exports.getListings = async (req, res, next) => {
 
         const query = { isActive: true };
         if (category) query.category = category;
-        if (city) query['location.city'] = { $regex: city, $options: 'i' };
+        if (city) query['location.city'] = { $regex: escapeRegex(city), $options: 'i' };
         if (condition) query.condition = condition;
         if (available !== 'false' && available !== undefined) query['availability.isAvailable'] = true;
 
@@ -35,9 +39,9 @@ exports.getListings = async (req, res, next) => {
             } else {
                 // Fallback to regex for complex/mixed queries (city+search, etc.)
                 query.$or = [
-                    { title: { $regex: search, $options: 'i' } },
-                    { description: { $regex: search, $options: 'i' } },
-                    { tags: { $regex: search, $options: 'i' } }
+                    { title: { $regex: escapeRegex(search), $options: 'i' } },
+                    { description: { $regex: escapeRegex(search), $options: 'i' } },
+                    { tags: { $regex: escapeRegex(search), $options: 'i' } }
                 ];
             }
         }
@@ -46,24 +50,22 @@ exports.getListings = async (req, res, next) => {
             query._id = { $in: ids.split(',') };
         }
 
-        // Filter by location proximity (if lat/lon provided)
-        if (lat && lon) {
-            const radiusInMeters = Number(radius) * 1000; // Convert km to meters
-            query['location.coordinates'] = {
-                $near: {
-                    $geometry: {
-                        type: 'Point',
-                        coordinates: [Number(lon), Number(lat)]
-                    },
-                    $maxDistance: radiusInMeters
-                }
-            };
+        if (lat !== undefined || lon !== undefined) {
+            const [latitude, longitude, km] = [lat, lon, radius].map(Number);
+            if (!lat?.trim?.() || !lon?.trim?.() || ![latitude, longitude, km].every(Number.isFinite)
+                || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || km <= 0) {
+                return res.status(400).json({ success: false, message: 'Invalid location or radius' });
+            }
+            query['location.coordinates'] = { $geoWithin: { $centerSphere: [[longitude, latitude], km / 6371] } };
         }
 
         // Filter by date range availability
-        if (startDate && endDate) {
+        if (startDate || endDate) {
+            if (!startDate || !endDate || !(new Date(startDate) < new Date(endDate))) {
+                return res.status(400).json({ success: false, message: 'Invalid date range' });
+            }
             const conflictingBookings = await Booking.find({
-                status: { $in: ['pending', 'approved', 'active', 'confirmed'] },
+                status: { $in: reservedStatuses },
                 $or: [
                     { startDate: { $lt: new Date(endDate) }, endDate: { $gt: new Date(startDate) } }
                 ]
@@ -73,15 +75,14 @@ exports.getListings = async (req, res, next) => {
             query._id = { ...query._id, $nin: conflictingListingIds };
         }
 
-        const skip = (Number(page) - 1) * Number(limit);
 
         // Enforce strict pagination — clamp limit to MAX_PAGE_LIMIT
-        const safeLimit = Math.min(Number(limit), MAX_PAGE_LIMIT);
-        const safePage = Math.max(1, Number(page));
+        const safeLimit = Math.min(positiveInteger(limit, PAGE_SIZE), MAX_PAGE_LIMIT);
+        const safePage = Math.min(positiveInteger(page, 1), 10000);
         const safeSkip = (safePage - 1) * safeLimit;
 
         const listings = await Listing.find(query)
-            .sort(sort)
+            .sort(sort).sort({ _id: 1 })
             .skip(safeSkip)
             .limit(safeLimit)
             .populate('owner', 'name avatar rating location')
@@ -146,7 +147,8 @@ exports.getListing = async (req, res, next) => {
             .populate('owner', 'name avatar rating location bio phone')
             .lean();
 
-        if (!listing) {
+        if (!listing || listing.deletedAt || (!listing.isActive && req.user?.role !== 'admin'
+            && String(listing.owner?._id) !== String(req.user?._id))) {
             return res.status(404).json({ success: false, message: 'Listing not found' });
         }
 
@@ -162,7 +164,8 @@ exports.recordView = async (req, res, next) => {
         const { id } = req.params;
         const query = id.match(/^[0-9a-fA-F]{24}$/) ? { _id: id } : { slug: id };
         const listing = await Listing.findOne(query).select('_id viewedBy views');
-        if (!listing) {
+        if (!listing || listing.deletedAt || (!listing.isActive && req.user?.role !== 'admin'
+            && String(listing.owner?._id) !== String(req.user?._id))) {
             return res.status(404).json({ success: false, message: 'Listing not found' });
         }
 
@@ -424,6 +427,8 @@ exports.deleteListing = async (req, res, next) => {
         }
 
         listing.isActive = false;
+        listing.deletedAt = new Date();
+        listing.moderationPending = false;
         await listing.save();
 
         res.json({ success: true, message: 'Listing deleted' });
@@ -454,7 +459,7 @@ exports.checkAvailability = async (req, res, next) => {
 
         const conflict = await Booking.findOne({
             listing: id,
-            status: { $in: ['pending', 'approved', 'active', 'confirmed', 'disputed'] },
+            status: { $in: reservedStatuses },
             $or: [
                 { startDate: { $lt: new Date(endDate) }, endDate: { $gt: new Date(startDate) } }
             ],

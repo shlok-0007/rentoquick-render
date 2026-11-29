@@ -20,46 +20,46 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    // Subscribes user to push notifications using browser navigator
-    const subscribeToPush = useCallback(async () => {
-        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
-
+    const subscribeToPush = useCallback(async (requestPermission = false) => {
+        const key = import.meta.env.VITE_VAPID_PUBLIC_KEY;
+        const token = localStorage.getItem('rq_token');
+        if (!key || !token || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
         try {
+            const permission = requestPermission ? await Notification.requestPermission() : Notification.permission;
+            if (permission !== 'granted') return;
+            await navigator.serviceWorker.register('/push-worker.js');
             const registration = await navigator.serviceWorker.ready;
-            const subscription = await registration.pushManager.getSubscription();
-
-            if (!subscription) {
-                // If VAPID_PUBLIC_KEY is not set yet, this will fail gracefully
-                const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
-                if (!vapidPublicKey) return;
-
-                const newSubscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: vapidPublicKey
-                });
-                await pushAPI.subscribe(newSubscription);
-            }
+            const existing = await registration.pushManager.getSubscription();
+            const subscription = existing || await registration.pushManager.subscribe({
+                userVisibleOnly: true, applicationServerKey: key,
+            });
+            if (token === localStorage.getItem('rq_token')) await pushAPI.subscribe(subscription);
         } catch (err) {
             console.error('Push notification subscription failed:', err);
         }
     }, []);
 
     useEffect(() => {
+        let current = true;
         const token = localStorage.getItem('rq_token');
-        const storedUser = localStorage.getItem('rq_user');
-        if (token && storedUser) {
-            try {
-                const parsedUser = JSON.parse(storedUser);
-                setUser(parsedUser);
-                initSocket(parsedUser._id);
-                fetchNotifications();
-                subscribeToPush();
-            } catch (_) { }
+        if (!token) {
+            setLoading(false);
+            return;
         }
-        setLoading(false);
+        authAPI.getMe().then(({ data }) => {
+            if (!current || token !== localStorage.getItem('rq_token')) return;
+            localStorage.setItem('rq_user', JSON.stringify(data.user));
+            setUser(data.user);
+            initSocket();
+            fetchNotifications();
+            subscribeToPush();
+        }).catch(() => {
+            if (current && token === localStorage.getItem('rq_token')) localStorage.removeItem('rq_user');
+        }).finally(() => { if (current) setLoading(false); });
+        return () => { current = false; };
     }, [subscribeToPush]);
 
-    const initSocket = (userId) => {
+    const initSocket = () => {
         const token = localStorage.getItem('rq_token');
         // In production the API is served from the same origin, so connect to
         // the current host (undefined = same origin). Only fall back to the
@@ -84,11 +84,12 @@ export const AuthProvider = ({ children }) => {
 
     const login = useCallback(async (email, password) => {
         const res = await authAPI.login({ email, password });
+        if (res.data.requiresVerification) return res.data;
         const { token, user } = res.data;
         localStorage.setItem('rq_token', token);
         localStorage.setItem('rq_user', JSON.stringify(user));
         setUser(user);
-        initSocket(user._id);
+        initSocket();
         fetchNotifications();
         subscribeToPush();
         return { user, requiresVerification: !user.isEmailVerified };
@@ -96,11 +97,12 @@ export const AuthProvider = ({ children }) => {
 
     const googleLogin = useCallback(async (credential) => {
         const res = await authAPI.googleLogin(credential);
+        if (res.data.requiresVerification) return res.data;
         const { token, user } = res.data;
         localStorage.setItem('rq_token', token);
         localStorage.setItem('rq_user', JSON.stringify(user));
         setUser(user);
-        initSocket(user._id);
+        initSocket();
         fetchNotifications();
         subscribeToPush();
         return user;
@@ -114,18 +116,32 @@ export const AuthProvider = ({ children }) => {
 
     const verifyEmail = useCallback(async (email, otp) => {
         const res = await authAPI.verifyEmail({ email, otp });
+        if (res.data.requiresVerification) return res.data;
         const { token, user } = res.data;
         localStorage.setItem('rq_token', token);
         localStorage.setItem('rq_user', JSON.stringify(user));
         setUser(user);
-        initSocket(user._id);
+        initSocket();
         fetchNotifications();
         subscribeToPush();
         return user;
     }, [subscribeToPush]);
 
-    const logout = useCallback(() => {
+    const logout = useCallback(async () => {
         if (socket) socket.disconnect();
+        try {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            const subscription = await registration?.pushManager.getSubscription();
+            if (subscription) {
+                try {
+                    await pushAPI.unsubscribe(subscription.endpoint);
+                } finally {
+                    await subscription.unsubscribe();
+                }
+            }
+        } catch (err) {
+            console.error('Push notification cleanup failed:', err);
+        }
         localStorage.removeItem('rq_token');
         localStorage.removeItem('rq_user');
         setUser(null);
@@ -142,7 +158,7 @@ export const AuthProvider = ({ children }) => {
         setNotifications([]);
         try {
             await notificationsAPI.markAllRead();
-        } catch { }
+        } catch { /* The next notification fetch restores server state. */ }
     }, []);
 
     const isAuthenticated = !!user;
@@ -150,13 +166,14 @@ export const AuthProvider = ({ children }) => {
     return (
         <AuthContext.Provider value={{
             user, loading, isAuthenticated, login, googleLogin, register, verifyEmail, logout, updateUser,
-            notifications, setNotifications, clearNotifications, socket
+            notifications, setNotifications, clearNotifications, socket, subscribeToPush
         }}>
             {children}
         </AuthContext.Provider>
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
     const ctx = useContext(AuthContext);
     if (!ctx) throw new Error('useAuth must be used within AuthProvider');
