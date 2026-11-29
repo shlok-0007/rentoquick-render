@@ -180,31 +180,6 @@ exports.toggleLike = async (req, res, next) => {
     } catch (err) { next(err); }
 };
 
-exports.writeItemReview = (booking, reviewer, data) => mongoose.connection.transaction(async session => {
-    await Listing.updateOne({ _id: booking.listing }, { $inc: { reviewVersion: 1 } }, { session, timestamps: false });
-    const current = await Booking.findOne({ _id: booking._id, status: 'completed', renter: reviewer }).session(session);
-    if (!current) throw Object.assign(new Error('Booking cannot be reviewed'), { statusCode: 409 });
-    const key = { booking: current._id, type: 'item', reviewer };
-    let review = await Review.findOne(key).session(session);
-    if (!review) {
-        const legacy = current.review?.rating ? current.review : null;
-        [review] = await Review.create([{
-            ...data, ...key, listing: current.listing,
-            ...(legacy && { rating: legacy.rating, comment: legacy.comment, createdAt: legacy.timestamp }),
-        }], { session });
-    }
-    current.review = { rating: review.rating, comment: review.comment, timestamp: review.createdAt };
-    await current.save({ session });
-    const [rating] = await Review.aggregate([
-        { $match: { listing: current.listing, type: 'item' } },
-        { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
-    ]).session(session);
-    await Listing.updateOne({ _id: current.listing }, {
-        rating: { average: Math.round(rating.average * 10) / 10, count: rating.count },
-    }, { session });
-    return review;
-});
-
 // POST /api/reviews/:id/replies  — add a reply (owner OR anyone can reply)
 // Body: { comment: string }
 exports.addReply = async (req, res, next) => {
