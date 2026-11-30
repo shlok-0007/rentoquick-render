@@ -1,3 +1,4 @@
+const { runTransaction } = require('../utils/transaction');
 const mongoose = require('mongoose');
 const { getIO } = require('../utils/notifications');
 const crypto = require('crypto');
@@ -43,7 +44,7 @@ exports.register = async (req, res, next) => {
         userData.emailVerificationExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
 
         const user = referralCode
-            ? await mongoose.connection.transaction(async session => {
+            ? await runTransaction(async session => {
                 const referrer = await User.findOneAndUpdate(
                     { referralCode: referralCode.toUpperCase() },
                     { $inc: { referralCredits: 50 } }, { session },
@@ -77,7 +78,8 @@ exports.register = async (req, res, next) => {
 exports.forgotPassword = async (req, res, next) => {
     try {
         const { email } = req.body;
-        const user = await User.findOne({ email: email.toLowerCase() });
+        if (typeof email !== 'string' || !email.trim()) return res.status(400).json({ success: false, message: 'Email is required' });
+        const user = await User.findOne({ email: email.trim().toLowerCase() });
         if (!user) {
             return res.json({ success: true, message: 'If this email exists, a reset link has been sent' });
         }
@@ -106,6 +108,9 @@ exports.forgotPassword = async (req, res, next) => {
 exports.resetPassword = async (req, res, next) => {
     try {
         const { token, password } = req.body;
+        if (typeof token !== 'string' || typeof password !== 'string' || password.length < 6) {
+            return res.status(400).json({ success: false, message: 'A valid reset token and a password of at least 6 characters are required' });
+        }
         const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
 
         const user = await User.findOne({
@@ -233,6 +238,9 @@ exports.updateProfile = async (req, res, next) => {
 exports.changePassword = async (req, res, next) => {
     try {
         const { currentPassword, newPassword } = req.body;
+        if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || newPassword.length < 6) {
+            return res.status(400).json({ success: false, message: 'New password must be at least 6 characters' });
+        }
         const user = await User.findById(req.user._id).select('+password');
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -288,7 +296,8 @@ exports.getPublicProfile = async (req, res, next) => {
 exports.verifyEmail = async (req, res, next) => {
     try {
         const { email, otp } = req.body;
-        const user = await User.findOne({ email: email.toLowerCase() }).select('+emailVerificationOTP +emailVerificationExpires');
+        if (typeof email !== 'string' || !email.trim()) return res.status(400).json({ success: false, message: 'Email is required' });
+        const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+emailVerificationOTP +emailVerificationExpires');
 
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -327,8 +336,9 @@ exports.verifyEmail = async (req, res, next) => {
 exports.resendOTP = async (req, res, next) => {
     try {
         const { email } = req.body;
+        if (typeof email !== 'string' || !email.trim()) return res.status(400).json({ success: false, message: 'Email is required' });
         const otp = crypto.randomInt(100000, 1000000).toString();
-        const emailAddress = email.toLowerCase();
+        const emailAddress = email.trim().toLowerCase();
         const user = await User.findOneAndUpdate(
             { email: emailAddress, isEmailVerified: { $ne: true } },
             { $set: {

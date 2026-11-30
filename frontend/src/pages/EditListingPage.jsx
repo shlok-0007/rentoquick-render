@@ -47,7 +47,9 @@ export default function EditListingPage() {
                         state: l.location?.state || '',
                         address: l.location?.address || '',
                         pincode: l.location?.pincode || '',
-                        coordinates: l.location?.coordinates || null,
+                        // Un-geocoded listings come back as [], which fails the
+                        // [lon, lat] tuple validation on both client and server.
+                        coordinates: l.location?.coordinates?.length === 2 ? l.location.coordinates : null,
                     },
                     features: l.features || [],
                     tags: l.tags || [],

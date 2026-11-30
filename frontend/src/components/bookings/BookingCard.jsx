@@ -384,13 +384,13 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                                     className="w-full px-3 py-2 rounded-xl input-dark text-sm bg-white/80"
                                 >
                                     <option value="">Select a reason</option>
-                                    <option value="item_not_as_described">Item not as described</option>
-                                    <option value="item_damaged">Item arrived damaged</option>
-                                    <option value="late_return">Late return by renter</option>
-                                    <option value="owner_no_show">Owner did not provide item</option>
-                                    <option value="quality_issue">Quality/condition issue</option>
-                                    <option value="safety_concern">Safety concern</option>
-                                    <option value="other">Other</option>
+                                    {/* Values must match the Dispute.reason enum on the server. */}
+                                    <option value="not_as_described">Item not as described</option>
+                                    <option value="damaged_item">Item arrived damaged</option>
+                                    <option value="late_return">Late return</option>
+                                    <option value="no_show">Other party did not show up</option>
+                                    <option value="payment_issue">Payment issue</option>
+                                    <option value="other">Other (quality, safety, …)</option>
                                 </select>
                             </div>
                             <div>

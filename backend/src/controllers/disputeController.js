@@ -1,3 +1,4 @@
+const { runTransaction } = require('../utils/transaction');
 const mongoose = require('mongoose');
 const Dispute = require('../models/Dispute');
 const Booking = require('../models/Booking');
@@ -8,7 +9,7 @@ exports.raiseDispute = async (req, res, next) => {
     try {
         const { bookingId, reason, description, evidence } = req.body;
 
-        const result = await mongoose.connection.transaction(async session => {
+        const result = await runTransaction(async session => {
             const booking = await Booking.findById(bookingId).session(session);
             if (!booking) return { status: 404, message: 'Booking not found' };
             const isRenter = booking.renter.equals(req.user._id);
@@ -141,7 +142,7 @@ exports.resolveDispute = async (req, res, next) => {
         if (typeof decision !== 'string' || !decision.trim() || !Number.isFinite(Number(refundAmount)) || Number(refundAmount) < 0) {
             return res.status(400).json({ success: false, message: 'Invalid dispute decision or refund amount' });
         }
-        const result = await mongoose.connection.transaction(async session => {
+        const result = await runTransaction(async session => {
             const dispute = await Dispute.findById(req.params.id).session(session);
             if (!dispute) return { status: 404, message: 'Dispute not found' };
             if (dispute.status === 'resolved') return { dispute, changed: false };

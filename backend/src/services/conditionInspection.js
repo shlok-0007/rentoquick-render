@@ -1,3 +1,4 @@
+const { runTransaction } = require('../utils/transaction');
 const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
@@ -42,7 +43,7 @@ async function photoData(booking, photo) {
 async function saveEvidence(booking, stage, allowed, files, submittedBy) {
     const assets = files.map(file => ({ booking: booking._id, data: file.buffer, mime: imageType(file.buffer) }));
     if (assets.some(asset => !asset.mime)) throw Object.assign(new Error('Use JPEG, PNG or WebP photos'), { statusCode: 400 });
-    return mongoose.connection.transaction(async session => {
+    return runTransaction(async session => {
         const photos = (await ConditionPhoto.create(assets, { session })).map(asset => ({ assetId: asset._id }));
         const updated = await Booking.findOneAndUpdate({
             _id: booking._id, paymentStatus: { $in: ['paid', 'partially_refunded'] }, status: { $in: allowed },

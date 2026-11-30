@@ -12,7 +12,8 @@ const onlineUsers = new Map(); // userId -> Set of socketIds
 // VAPID keys should be generated and set in .env
 if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     webpush.setVapidDetails(
-        process.env.VAPID_EMAIL || 'mailto:admin@rentoquick.com',
+        // render.yaml / .env.example name this VAPID_SUBJECT; keep VAPID_EMAIL for older setups.
+        process.env.VAPID_SUBJECT || process.env.VAPID_EMAIL || 'mailto:admin@rentoquick.com',
         process.env.VAPID_PUBLIC_KEY,
         process.env.VAPID_PRIVATE_KEY
     );
@@ -77,7 +78,10 @@ const initSocket = (server) => {
                 if (!senderId) return; // Reject unauthenticated messages
                 const senderName = socket.userName || 'User';
                 const senderAvatar = socket.userAvatar || '';
-                if (!receiverId || !content || !senderId) return;
+                // Same constraints as the REST endpoint: valid peer, non-empty bounded text.
+                if (typeof receiverId !== 'string' || !/^[a-f\d]{24}$/i.test(receiverId) || receiverId === senderId
+                    || typeof content !== 'string' || !content.trim() || content.length > 5000
+                    || (listingId != null && listingId !== '' && (typeof listingId !== 'string' || !/^[a-f\d]{24}$/i.test(listingId)))) return;
 
                 // Dynamically import to avoid circular dependency
                 const Message = require('../models/Message');
@@ -239,7 +243,8 @@ const sendNotification = async ({ recipient, type, title, content, link, sender 
             io.to(recipient.toString()).emit('notification', notification);
         }
 
-        // 3. Send via Web Push
+        // 3. Send via Web Push (only when VAPID keys are configured)
+        if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return notification;
         const subscriptions = await PushSubscription.find({ user: recipient });
         const pushPayload = JSON.stringify({
             title,

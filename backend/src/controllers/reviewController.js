@@ -1,10 +1,11 @@
+const { runTransaction } = require('../utils/transaction');
 const mongoose = require('mongoose');
 const Review = require('../models/Review');
 const Booking = require('../models/Booking');
 const Listing = require('../models/Listing');
 const User = require('../models/User');
 
-exports.writeItemReview = (booking, reviewer, data) => mongoose.connection.transaction(async session => {
+exports.writeItemReview = (booking, reviewer, data) => runTransaction(async session => {
     await Listing.updateOne({ _id: booking.listing }, { $inc: { reviewVersion: 1 } }, { session, timestamps: false });
     const current = await Booking.findOne({ _id: booking._id, status: 'completed', renter: reviewer }).session(session);
     if (!current) throw Object.assign(new Error('Booking cannot be reviewed'), { statusCode: 409 });
@@ -185,8 +186,8 @@ exports.toggleLike = async (req, res, next) => {
 exports.addReply = async (req, res, next) => {
     try {
         const { comment } = req.body;
-        if (!comment || !comment.trim()) {
-            return res.status(400).json({ success: false, message: 'Reply text is required' });
+        if (typeof comment !== 'string' || !comment.trim() || comment.length > 1000) {
+            return res.status(400).json({ success: false, message: 'Reply text is required (max 1000 characters)' });
         }
 
         const review = await Review.findById(req.params.id).populate('listing');

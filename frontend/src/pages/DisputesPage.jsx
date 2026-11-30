@@ -120,7 +120,7 @@ export default function DisputesPage() {
                                         </span>
                                     </div>
                                     <p className="font-bold text-surface-900 truncate mb-1">{dispute.booking?.listing?.title || 'Unknown Item'}</p>
-                                    <p className="text-xs text-surface-500 line-clamp-1">{dispute.reason.replace('_', ' ')}</p>
+                                    <p className="text-xs text-surface-500 line-clamp-1">{dispute.reason.replaceAll('_', ' ')}</p>
                                 </button>
                             ))}
                         </div>
@@ -136,7 +136,7 @@ export default function DisputesPage() {
                                 <div className="flex justify-between items-start mb-4">
                                     <div>
                                         <h2 className="text-xl font-bold text-surface-900 mb-1">
-                                            Dispute: {selectedDispute.reason.replace('_', ' ')}
+                                            Dispute: {selectedDispute.reason.replaceAll('_', ' ')}
                                         </h2>
                                         <p className="text-sm text-surface-500 flex items-center gap-1">
                                             Case ID: <span className="font-mono text-xs">{selectedDispute._id}</span>

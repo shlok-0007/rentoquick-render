@@ -1,3 +1,4 @@
+const { runTransaction } = require('../utils/transaction');
 const mongoose = require('mongoose');
 const Booking = require('../models/Booking');
 const { toPaise } = require('./commission');
@@ -27,7 +28,7 @@ async function updateDecisionHold(booking, total, session) {
 
 async function classifyRefund(req, res, next) {
     try {
-        await mongoose.connection.transaction(async session => {
+        await runTransaction(async session => {
             const booking = await Booking.findById(req.params.id).session(session);
             const refund = booking?.refunds.find(row => row.providerId === req.params.providerId);
             if (!refund) throw Object.assign(new Error('Confirmed refund not found'), { statusCode: 404 });
@@ -47,7 +48,7 @@ async function classifyRefund(req, res, next) {
 async function recordRefund(refund, occurredAt) {
     if (!refund?.id || !refund.payment_id || refund.currency !== 'INR' || refund.status !== 'processed'
         || !Number.isSafeInteger(refund.amount) || refund.amount <= 0) return;
-    await mongoose.connection.transaction(async session => {
+    await runTransaction(async session => {
         const booking = await Booking.findOne({ 'paymentDetails.paymentId': refund.payment_id,
             'paymentDetails.verifiedAt': { $ne: null } }).session(session);
         if (!booking) throw Object.assign(new Error('Capture must be reconciled before recording refund'), { statusCode: 503 });

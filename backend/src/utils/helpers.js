@@ -1,6 +1,9 @@
 const jwt = require('jsonwebtoken');
 
-const ACCESS_TTL = '15m';
+// The SPA has no refresh-token flow, so the access token is the session.
+// Revocation is handled by tokenVersion (password change/reset, suspension),
+// so a longer lifetime does not weaken logout-everywhere semantics.
+const ACCESS_TTL = process.env.JWT_EXPIRES_IN || '7d';
 const REFRESH_TTL = '7d';
 
 const generateAccessToken = (user) => jwt.sign(

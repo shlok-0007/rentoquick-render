@@ -109,8 +109,8 @@ const userSchema = new mongoose.Schema({
 // Admin dashboard: list users sorted by creation date
 userSchema.index({ createdAt: -1 }, { name: 'idx_user_created' });
 
-// Referral lookups: find user by referral code
-userSchema.index({ referralCode: 1 }, { name: 'idx_referral_code' });
+// Referral lookups use the unique sparse index declared on the field itself;
+// a second index on the same key conflicts with it at index build time.
 
 // Find users by role (admin list)
 userSchema.index({ role: 1, createdAt: -1 }, { name: 'idx_role_created' });

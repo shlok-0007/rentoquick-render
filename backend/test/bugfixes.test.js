@@ -1,0 +1,125 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { once } = require('node:events');
+const { test } = require('node:test');
+const express = require('express');
+const jwt = require('jsonwebtoken');
+
+process.env.JWT_SECRET ||= 'test-secret';
+
+const User = require('../src/models/User');
+const Listing = require('../src/models/Listing');
+const SavedSearch = require('../src/models/SavedSearch');
+const Notification = require('../src/models/Notification');
+const PushSubscription = require('../src/models/PushSubscription');
+const Dispute = require('../src/models/Dispute');
+const { generateToken } = require('../src/utils/helpers');
+const { createListing } = require('../src/controllers/listingController');
+const { suspendUser } = require('../src/controllers/adminController');
+
+const userId = '6b0d2ae06e73949e0b38c50a';
+
+test('sessions last longer than a working session (no refresh flow exists)', () => {
+    const token = generateToken({ _id: userId, tokenVersion: 0, role: 'user' });
+    const { iat, exp } = jwt.decode(token);
+    assert.ok(exp - iat >= 24 * 60 * 60, 'token must not expire within a day');
+});
+
+test('only credential endpoints are rate limited, not /auth/me', async t => {
+    const user = { _id: userId, name: 'A', isEmailVerified: true, isSuspended: false, tokenVersion: 0 };
+    t.mock.method(User, 'findById', () => {
+        const query = Promise.resolve(user);
+        query.select = () => Promise.resolve(user);
+        return query;
+    });
+    t.mock.method(User, 'findOne', () => ({ select: async () => null }));
+    const app = express().use(express.json()).use('/api/auth', require('../src/routes/auth'));
+    const server = app.listen(0);
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const base = `http://127.0.0.1:${server.address().port}/api/auth`;
+    const token = generateToken(user);
+
+    for (let i = 0; i < 40; i++) {
+        const res = await fetch(base + '/me', { headers: { authorization: 'Bearer ' + token } });
+        assert.equal(res.status, 200, `/me request ${i + 1} should not be throttled`);
+    }
+    let last;
+    for (let i = 0; i < 31; i++) {
+        last = await fetch(base + '/login', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email: 'a@example.com', password: 'wrong' }),
+        });
+    }
+    assert.equal(last.status, 429, 'login is still brute-force limited');
+});
+
+test('new listings do not alert date-specific availability watchers', async t => {
+    let filter;
+    const sent = [];
+    t.mock.method(SavedSearch, 'find', query => {
+        filter = query;
+        return { select: async () => [
+            { user: 'u1', name: 'Delhi cams', filters: { city: 'delhi' } },
+            { user: 'u2', name: 'Mumbai', filters: { city: 'Mumbai' } },
+        ] };
+    });
+    t.mock.method(Notification, 'create', async doc => { sent.push(doc); return doc; });
+    t.mock.method(Listing, 'create', async data => ({
+        ...data, isActive: true, slug: 'cam-1', title: 'Camera', category: 'Cameras', condition: 'Good',
+        pricePerDay: 100, location: { city: 'New Delhi', state: 'Delhi' },
+    }));
+
+    const res = { status() { return this; }, json() {} };
+    await createListing({ body: { title: 'Camera', category: 'Cameras', pricePerDay: 100, location: { state: 'Delhi' } }, user: { _id: userId } },
+        res, error => { throw error; });
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    assert.equal(filter['availability.listing'], null, 'availability alerts are excluded');
+    assert.deepEqual(sent.map(row => row.recipient), ['u1'], 'saved city matches as a substring of the listing city');
+});
+
+test('listing validation failures reach the shared error handler instead of a raw 500', async t => {
+    const error = Object.assign(new Error('bad'), { name: 'ValidationError', errors: {} });
+    t.mock.method(Listing, 'create', async () => { throw error; });
+    let forwarded;
+    await createListing({ body: { title: 'x', location: {} }, user: { _id: userId } },
+        { status() { throw new Error('must not respond directly'); } }, err => { forwarded = err; });
+    assert.equal(forwarded, error);
+});
+
+test('push subscribe route rejects a subscription without an endpoint', async t => {
+    const user = { _id: userId, isEmailVerified: true, isSuspended: false, tokenVersion: 0 };
+    t.mock.method(User, 'findById', async () => user);
+    const upsert = t.mock.method(PushSubscription, 'findOneAndUpdate', async () => ({}));
+    const app = express().use(express.json()).use('/api/push', require('../src/routes/push'));
+    const server = app.listen(0);
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/push/subscribe`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + generateToken(user) },
+        body: JSON.stringify({ subscription: {} }),
+    });
+    assert.equal(res.status, 400);
+    assert.equal(upsert.mock.callCount(), 0, 'an endpoint-less upsert would match and overwrite any subscription');
+});
+
+test('admins cannot suspend their own account', async t => {
+    const update = t.mock.method(User, 'findByIdAndUpdate', async () => null);
+    let status;
+    await suspendUser({ params: { id: userId }, user: { _id: userId } },
+        { status(code) { status = code; return this; }, json() {} }, error => { throw error; });
+    assert.equal(status, 400);
+    assert.equal(update.mock.callCount(), 0);
+});
+
+test('dispute reasons offered in the booking card match the Dispute model', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../frontend/src/components/bookings/BookingCard.jsx'), 'utf8');
+    const select = source.slice(source.indexOf('Select a reason'), source.indexOf('</select>', source.indexOf('Select a reason')));
+    const offered = [...select.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
+    const allowed = Dispute.schema.path('reason').enumValues;
+    assert.ok(offered.length > 0);
+    for (const reason of offered) assert.ok(allowed.includes(reason), `${reason} is not an allowed dispute reason`);
+});

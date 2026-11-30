@@ -44,6 +44,8 @@ exports.toggleAlert = async (req, res, next) => {
         const search = await SavedSearch.findOne({ _id: req.params.id, user: req.user._id });
         if (!search) return res.status(404).json({ success: false, message: 'Saved search not found' });
         search.alertEnabled = !search.alertEnabled;
+        // Availability alerts fire once (lastNotified); re-enabling must re-arm them.
+        if (search.alertEnabled) search.lastNotified = undefined;
         await search.save();
         res.json({ success: true, savedSearch: search });
     } catch (err) { next(err); }

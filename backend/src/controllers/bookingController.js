@@ -1,3 +1,4 @@
+const { runTransaction } = require('../utils/transaction');
 const mongoose = require('mongoose');
 const Coupon = require('../models/Coupon');
 const { couponDiscount } = require('../utils/couponPricing');
@@ -87,7 +88,7 @@ exports.requestExtension = async (req, res, next) => {
         const endDate = new Date(req.body.endDate);
         if (typeof req.body.endDate !== 'string' || !Number.isFinite(+endDate)) throw bookingError(400, 'Choose a valid return date');
         const quoteOnly = req.body.quoteOnly === true;
-        const extension = await mongoose.connection.transaction(async (session) => {
+        const extension = await runTransaction(async (session) => {
             const parent = await Booking.findOne({
                 _id: req.params.id, renter: req.user._id, status: 'active', paymentStatus: 'paid', extensionOf: null,
             }).session(session);
@@ -180,7 +181,7 @@ async function notifyAvailability(booking, title) {
         'availability.endDate': { $gt: new Date(Math.max(Date.now(), +booking.startDate)) },
     }).select('_id').cursor();
     for await (const candidate of candidates) {
-        const notification = await mongoose.connection.transaction(async (session) => {
+        const notification = await runTransaction(async (session) => {
             const listing = await Listing.findOneAndUpdate(
                 { _id: booking.listing, isActive: true, 'availability.isAvailable': true },
                 { $inc: { reservationVersion: 1 } }, { session, timestamps: false },
@@ -233,7 +234,7 @@ exports.createBooking = async (req, res, next) => {
     try {
         const { listingId, startDate, endDate, deliveryMethod, notes, couponCode, requestId } = req.body;
         const renter = req.user._id;
-        const result = await mongoose.connection.transaction(async (session) => {
+        const result = await runTransaction(async (session) => {
             // Serialize bookings for this listing before querying its reservations.
             const listing = await Listing.findOneAndUpdate(
                 { _id: listingId }, { $inc: { reservationVersion: 1 } },
@@ -416,7 +417,7 @@ exports.updateBookingStatus = async (req, res, next) => {
             throw bookingError(400, 'Extension dates are added after payment');
         }
         if (booking.extensionOf && status === 'approved') {
-            await mongoose.connection.transaction(async session => {
+            await runTransaction(async session => {
                 const parent = await Booking.findOne({ _id: booking.extensionOf, status: 'active', endDate: booking.startDate }).session(session);
                 if (!parent) throw bookingError(409, 'The original rental has changed');
                 await checkExtensionDates(parent, booking.endDate, session);
@@ -452,7 +453,7 @@ exports.updateBookingStatus = async (req, res, next) => {
             if (!updated.modifiedCount) throw bookingError(409, 'Booking changed. Please refresh.');
             if (status === 'completed') await Listing.updateOne({ _id: booking.listing }, { $inc: { totalRentals: 1 } }, { session });
         };
-        if (status === 'completed') await mongoose.connection.transaction(update);
+        if (status === 'completed') await runTransaction(update);
         else await update();
 
         // Send notification to the other party

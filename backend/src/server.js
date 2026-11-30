@@ -6,7 +6,6 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
@@ -101,13 +100,6 @@ app.use(cors({
     credentials: true,
 }));
 
-// ── Rate limiting ─────────────────────────────────────────────────────────
-const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 30,
-    message: { success: false, message: 'Too many requests, please try again later.' },
-});
-
 // ── Response compression (gzip/deflate) ───────────────────────────────
 // Skip compression for small payloads (< 1KB) to avoid CPU overhead
 app.use(compression({
@@ -153,7 +145,9 @@ app.get('/api/health', (req, res) => {
 });
 
 // ── Routes ────────────────────────────────────────────────────────────────
-app.use('/api/auth', authLimiter, authRoutes);
+// Credential endpoints are rate limited inside the auth router; /me, profile
+// and wishlist calls are ordinary authenticated traffic.
+app.use('/api/auth', authRoutes);
 app.use('/api/listings', listingRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/messages', messageRoutes);

@@ -1,3 +1,4 @@
+const { runTransaction } = require('../utils/transaction');
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const Booking = require('../models/Booking');
@@ -39,7 +40,7 @@ async function reconcilePayment(booking, paymentId) {
     const query = { _id: booking._id, paymentStatus: 'unpaid', 'paymentDetails.orderId': orderId };
     const timeline = { status: 'paid', note: 'Captured payment verified with Razorpay' };
     if (booking.extensionOf) {
-        return mongoose.connection.transaction(async session => {
+        return runTransaction(async session => {
             await Listing.updateOne({ _id: booking.listing }, { $inc: { reservationVersion: 1 } }, { session, timestamps: false });
             const extension = await Booking.findOne(query).session(session);
             if (!extension) return Booking.findOne({ _id: booking._id, paymentStatus: 'paid', transactionId: payment.id }).session(session);
