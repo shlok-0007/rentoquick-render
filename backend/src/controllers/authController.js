@@ -1,3 +1,4 @@
+const { runTransaction } = require('../utils/transaction');
 const mongoose = require('mongoose');
 const { getIO } = require('../utils/notifications');
 const crypto = require('crypto');
@@ -43,7 +44,7 @@ exports.register = async (req, res, next) => {
         userData.emailVerificationExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
 
         const user = referralCode
-            ? await mongoose.connection.transaction(async session => {
+            ? await runTransaction(async session => {
                 const referrer = await User.findOneAndUpdate(
                     { referralCode: referralCode.toUpperCase() },
                     { $inc: { referralCredits: 50 } }, { session },
