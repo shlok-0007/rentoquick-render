@@ -1,9 +1,8 @@
-const { getIO } = require('../utils/notifications');
+const { getIO, sendNotification } = require('../utils/notifications');
 const { Types } = require('mongoose');
 const User = require('../models/User');
 const Message = require('../models/Message');
 const FlaggedMessage = require('../models/FlaggedMessage');
-const { sendNotification } = require('../utils/notifications');
 const { sanitizeMessage } = require('../services/chatGuardrails');
 
 // POST /api/messages
@@ -15,9 +14,16 @@ exports.sendMessage = async (req, res, next) => {
         if (!content || typeof content !== 'string' || !content.trim()) {
             return res.status(400).json({ success: false, message: 'Message content is required' });
         }
+        if (typeof receiverId !== 'string' || !Types.ObjectId.isValid(receiverId)
+            || receiverId.toLowerCase() === String(senderId)
+            || (listingId != null && (typeof listingId !== 'string' || !Types.ObjectId.isValid(listingId)))) {
+            return res.status(400).json({ success: false, message: 'Invalid recipient or listing' });
+        }
+        const recipient = await User.findById(receiverId).select('name avatar');
+        if (!recipient) return res.status(404).json({ success: false, message: 'Recipient not found' });
 
         // Create a unique conversation ID (alphabetical order of IDs to be consistent)
-        const conversationId = [senderId.toString(), receiverId.toString()].sort().join('-');
+        const conversationId = [String(senderId), String(recipient._id)].sort().join('-');
 
         // ── Chat Guardrails: sanitize message before saving ──
         const sanitization = await sanitizeMessage(content, {
@@ -36,6 +42,16 @@ exports.sendMessage = async (req, res, next) => {
             content: finalContent,
             listing: listingId
         });
+        const delivered = {
+            ...message.toObject(),
+            sender: { _id: senderId, name: req.user.name, avatar: req.user.avatar },
+            receiver: { _id: recipient._id, name: recipient.name, avatar: recipient.avatar },
+        };
+        if (message.listing) {
+            await message.populate('listing', 'title images pricePerDay').catch(() => {});
+            delivered.listing = message.listing;
+        }
+        getIO()?.to([String(senderId), String(recipient._id)]).emit('new_message', delivered);
 
         // If content was redacted, log the flagged message
         if (sanitization.wasModified) {
@@ -67,7 +83,7 @@ exports.sendMessage = async (req, res, next) => {
         });
 
         // Include warning in response if content was modified
-        const response = { success: true, message };
+        const response = { success: true, message: delivered };
         if (sanitization.warning) {
             response.warning = sanitization.warning;
         }

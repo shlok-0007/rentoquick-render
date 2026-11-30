@@ -95,7 +95,7 @@ export default function MyListingsPage() {
                                             <p className="text-sm text-surface-800 font-medium">{listing.category} · {listing.location?.city}</p>
                                         </div>
                                         <span className={`badge flex-shrink-0 shadow-sm font-bold uppercase tracking-wider ${listing.availability?.isAvailable ? 'bg-primary-500/10 text-primary-900 border-primary-500/20' : 'bg-surface-200 text-surface-800 border-surface-300'}`}>
-                                            {listing.availability?.isAvailable ? 'Available' : 'Unavailable'}
+                                            {listing.moderationPending ? 'Pending approval' : listing.availability?.isAvailable ? 'Available' : 'Unavailable'}
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-4 mt-2">

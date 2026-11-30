@@ -10,6 +10,7 @@
         "test": "node --test"
     },
     "dependencies": {
+        "axios": "^1.18.0",
         "bcryptjs": "^2.4.3",
         "bullmq": "^5.30.0",
         "cloudinary": "^2.10.0",
@@ -28,7 +29,7 @@
         "morgan": "^1.10.0",
         "multer": "^2.1.1",
         "multer-storage-cloudinary": "^4.0.0",
-        "nodemailer": "^9.0.1",
+        "nodemailer": "^10.6.1",
         "openai": "^4.78.0",
         "razorpay": "^2.9.6",
         "slugify": "^1.6.9",
@@ -41,6 +42,9 @@
         "nodemon": "^3.1.0"
     },
     "overrides": {
+        "express": {
+            "qs": "^6.17.1"
+        },
         "zod": "$zod",
         "multer-storage-cloudinary": {
             "cloudinary": "$cloudinary"

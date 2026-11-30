@@ -10,27 +10,39 @@ export default function WishlistPage() {
     const { user, isAuthenticated } = useAuth();
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
 
     useEffect(() => {
         if (!isAuthenticated || !user?.wishlist?.length) {
             setListings([]);
             setLoading(false);
+            setLoadError(false);
             return;
         }
 
+        const controller = new AbortController();
         const fetchWishlist = async () => {
             try {
                 setLoading(true);
-                const res = await listingsAPI.getAll({ ids: user.wishlist.join(','), limit: 100 });
-                setListings(res.data.listings || []);
-            } catch (err) {
-                console.error('Failed to fetch wishlist', err);
+                setLoadError(false);
+                const found = [];
+                for (let offset = 0; offset < user.wishlist.length; offset += 50) {
+                    const ids = user.wishlist.slice(offset, offset + 50).join(',');
+                    const { data } = await listingsAPI.getAll({ ids, limit: 50 }, controller.signal);
+                    found.push(...data.listings);
+                }
+                if (!controller.signal.aborted) {
+                    setListings(found.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+                }
+            } catch {
+                if (!controller.signal.aborted) setLoadError(true);
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
 
         fetchWishlist();
+        return () => controller.abort();
     }, [user?.wishlist, isAuthenticated]);
 
     if (!isAuthenticated) {
@@ -68,6 +80,10 @@ export default function WishlistPage() {
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                         {Array(4).fill(0).map((_, i) => <ListingCardSkeleton key={i} />)}
                     </div>
+                ) : loadError ? (
+                    <p role="alert" className="py-12 text-center text-surface-800">
+                        Could not load your wishlist. Refresh the page to try again.
+                    </p>
                 ) : listings.length === 0 ? (
                     <div className="text-center py-24 glass rounded-3xl border-white/50 shadow-xl bg-white/40 max-w-2xl mx-auto">
                         <Package className="w-20 h-20 text-primary-300 mx-auto mb-6" />

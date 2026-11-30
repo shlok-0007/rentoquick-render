@@ -75,12 +75,15 @@ const listingSchema = new mongoose.Schema({
     // views within a session. We store user IDs (for logged-in users)
     // and/or anonymous fingerprints (hash of IP + UA) for guests.
     // The array is capped to the last 200 viewers to keep the doc small.
-    viewedBy: [{
-        _id: false,
-        id: { type: String, required: true },        // user id OR fingerprint
-        kind: { type: String, enum: ['user', 'anon'], default: 'anon' },
-        at: { type: Date, default: Date.now },
-    }],
+    viewedBy: {
+        select: false,
+        type: [{
+            _id: false,
+            id: { type: String, required: true },
+            kind: { type: String, enum: ['user', 'anon'], default: 'anon' },
+            at: { type: Date, default: Date.now },
+        }],
+    },
     totalRentals: {
         type: Number,
         default: 0,

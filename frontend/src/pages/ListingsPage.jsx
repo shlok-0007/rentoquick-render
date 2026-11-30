@@ -204,6 +204,7 @@ export default function ListingsPage() {
 
     // Sync URL params to local state
     useEffect(() => {
+        clearTimeout(debounceRef.current);
         setFilters({
             search: searchParams.get('search') || '',
             category: searchParams.get('category') || '',
@@ -216,6 +217,7 @@ export default function ListingsPage() {
             startDate: searchParams.get('startDate') || '',
             endDate: searchParams.get('endDate') || '',
         });
+        return () => clearTimeout(debounceRef.current);
     }, [searchParams]);
 
     const fetchListings = useCallback(async () => {
@@ -246,21 +248,29 @@ export default function ListingsPage() {
         }
     }, [searchParams]);
 
-    useEffect(() => { fetchListings(); }, [fetchListings]);
+    useEffect(() => {
+        fetchListings();
+        return () => abortRef.current?.abort();
+    }, [fetchListings]);
 
     const updateFilter = (key, value) => {
         const newParams = new URLSearchParams(searchParams);
+        if (key !== 'search') {
+            if (filters.search) newParams.set('search', filters.search);
+            else newParams.delete('search');
+        }
         if (value) {
             newParams.set(key, value);
         } else {
             newParams.delete(key);
         }
-        if (key !== 'page') newParams.set('page', '1');
+        if (key !== 'page' || filters.search !== (searchParams.get('search') || '')) newParams.set('page', '1');
         setSearchParams(newParams);
     };
 
     // Debounced search update
     const handleSearchDebounced = (value) => {
+        setFilters(previous => ({ ...previous, search: value }));
         if (debounceRef.current) clearTimeout(debounceRef.current);
         debounceRef.current = setTimeout(() => {
             updateFilter('search', value);
@@ -268,6 +278,7 @@ export default function ListingsPage() {
     };
 
     const clearFilters = () => {
+        clearTimeout(debounceRef.current);
         setSearchParams({});
     };
 

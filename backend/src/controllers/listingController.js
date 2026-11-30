@@ -10,6 +10,7 @@ const positiveInteger = (value, fallback) => Number.isSafeInteger(Number(value))
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_LIMIT = 50; // Hard ceiling to prevent unbounded queries
+const listingSorts = new Set(['-createdAt', 'pricePerDay', '-pricePerDay', '-rating.average', '-views']);
 
 // GET /api/listings
 exports.getListings = async (req, res, next) => {
@@ -17,7 +18,14 @@ exports.getListings = async (req, res, next) => {
         const { page = 1, limit = PAGE_SIZE, search, category, city, condition,
             minPrice, maxPrice, sort = '-createdAt', available, ids, startDate, endDate, lat, lon, radius = 50 } = req.query;
 
-        const query = { isActive: true };
+        const filters = [search, category, city, condition, minPrice, maxPrice, available, ids, startDate, endDate, lat, lon];
+        if (filters.some(value => value !== undefined && typeof value !== 'string')
+            || [minPrice, maxPrice].some(value => value && (!Number.isFinite(Number(value)) || Number(value) < 0))
+            || (minPrice && maxPrice && Number(minPrice) > Number(maxPrice))) {
+            return res.status(400).json({ success: false, message: 'Invalid listing filters' });
+        }
+
+        const query = { isActive: true, deletedAt: null };
         if (category) query.category = category;
         if (city) query['location.city'] = { $regex: escapeRegex(city), $options: 'i' };
         if (condition) query.condition = condition;
@@ -53,15 +61,16 @@ exports.getListings = async (req, res, next) => {
         if (lat !== undefined || lon !== undefined) {
             const [latitude, longitude, km] = [lat, lon, radius].map(Number);
             if (!lat?.trim?.() || !lon?.trim?.() || ![latitude, longitude, km].every(Number.isFinite)
-                || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || km <= 0) {
+                || !['string', 'number'].includes(typeof radius)
+                || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || km <= 0 || km > Math.PI * 6371) {
                 return res.status(400).json({ success: false, message: 'Invalid location or radius' });
             }
             query['location.coordinates'] = { $geoWithin: { $centerSphere: [[longitude, latitude], km / 6371] } };
         }
 
         // Filter by date range availability
-        if (startDate || endDate) {
-            if (!startDate || !endDate || !(new Date(startDate) < new Date(endDate))) {
+        if (startDate && endDate) {
+            if (!(new Date(startDate) < new Date(endDate))) {
                 return res.status(400).json({ success: false, message: 'Invalid date range' });
             }
             const conflictingBookings = await Booking.find({
@@ -82,7 +91,7 @@ exports.getListings = async (req, res, next) => {
         const safeSkip = (safePage - 1) * safeLimit;
 
         const listings = await Listing.find(query)
-            .sort(sort).sort({ _id: 1 })
+            .sort(listingSorts.has(sort) ? sort : '-createdAt').sort({ _id: 1 })
             .skip(safeSkip)
             .limit(safeLimit)
             .populate('owner', 'name avatar rating location')
@@ -110,13 +119,13 @@ exports.getListings = async (req, res, next) => {
 // GET /api/listings/featured
 exports.getFeaturedListings = async (req, res, next) => {
     try {
-        let listings = await Listing.find({ isActive: true, isFeatured: true })
+        let listings = await Listing.find({ isActive: true, deletedAt: null, isFeatured: true })
             .limit(8)
             .populate('owner', 'name avatar rating location')
             .lean();
 
         if (listings.length < 4) {
-            const extra = await Listing.find({ isActive: true })
+            const extra = await Listing.find({ isActive: true, deletedAt: null })
                 .sort('-rating.average')
                 .limit(8)
                 .populate('owner', 'name avatar rating location')
@@ -144,11 +153,12 @@ exports.getListing = async (req, res, next) => {
         const query = id.match(/^[0-9a-fA-F]{24}$/) ? { _id: id } : { slug: id };
 
         const listing = await Listing.findOne(query)
-            .populate('owner', 'name avatar rating location bio phone')
+            .select('-viewedBy')
+            .populate('owner', 'name avatar rating location bio')
             .lean();
 
         if (!listing || listing.deletedAt || (!listing.isActive && req.user?.role !== 'admin'
-            && String(listing.owner?._id) !== String(req.user?._id))) {
+            && (!req.user || !listing.owner?._id?.equals(req.user._id)))) {
             return res.status(404).json({ success: false, message: 'Listing not found' });
         }
 
@@ -163,11 +173,7 @@ exports.recordView = async (req, res, next) => {
     try {
         const { id } = req.params;
         const query = id.match(/^[0-9a-fA-F]{24}$/) ? { _id: id } : { slug: id };
-        const listing = await Listing.findOne(query).select('_id viewedBy views');
-        if (!listing || listing.deletedAt || (!listing.isActive && req.user?.role !== 'admin'
-            && String(listing.owner?._id) !== String(req.user?._id))) {
-            return res.status(404).json({ success: false, message: 'Listing not found' });
-        }
+        Object.assign(query, { isActive: true, deletedAt: null });
 
         // ── Build a viewer identifier ──
         // Logged-in users → their user id (so refresh on same account = 1 view)
@@ -178,8 +184,7 @@ exports.recordView = async (req, res, next) => {
             viewerId = String(req.user._id);
             viewerKind = 'user';
         } else {
-            const ip = (req.headers['x-forwarded-for'] || '').split(',')[0]?.trim()
-                || req.socket?.remoteAddress || 'unknown';
+            const ip = req.ip || req.socket?.remoteAddress || 'unknown';
             const ua = req.headers['user-agent'] || 'unknown';
             viewerId = crypto.createHash('sha256').update(`${ip}|${ua}`).digest('hex').slice(0, 24);
             viewerKind = 'anon';
@@ -187,26 +192,10 @@ exports.recordView = async (req, res, next) => {
 
         // 24-hour dedup window — same viewer within 24h = no increment
         const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const alreadyViewed = listing.viewedBy.some(
-            (v) => v.id === viewerId && v.at && v.at > since
-        );
-
-        if (alreadyViewed) {
-            // Return current count without bumping
-            return res.json({ success: true, views: listing.views, counted: false });
-        }
-
-        // ── Atomic increment + push ──
-        // We use a conditional update (`$ne`) on `viewedBy.id` to ensure that
-        // even if two concurrent requests from the same viewer both passed
-        // the check above, only one of them will actually increment the count.
-        // The `$slice: -200` keeps the array capped at the most recent 200
-        // viewers so the doc doesn't grow unbounded over time.
-        const result = await Listing.updateOne(
+        const updated = await Listing.findOneAndUpdate(
             {
-                _id: listing._id,
-                // Only update if this viewer is NOT already in the array
-                'viewedBy.id': { $ne: viewerId },
+                ...query,
+                viewedBy: { $not: { $elemMatch: { id: viewerId, kind: viewerKind, at: { $gt: since } } } },
             },
             {
                 $inc: { views: 1 },
@@ -216,15 +205,12 @@ exports.recordView = async (req, res, next) => {
                         $slice: -200,
                     },
                 },
-            }
-        );
-
-        // If modifiedCount === 0, another concurrent request already added
-        // the viewer between our check and our update — treat as not counted.
-        const counted = result.modifiedCount > 0;
-        const newViews = counted ? listing.views + 1 : listing.views;
-
-        res.json({ success: true, views: newViews, counted });
+            },
+            { new: true }
+        ).select('views').lean();
+        const listing = updated || await Listing.findOne(query).select('views').lean();
+        if (!listing) return res.status(404).json({ success: false, message: 'Listing not found' });
+        res.json({ success: true, views: listing.views, counted: Boolean(updated) });
     } catch (err) {
         next(err);
     }
@@ -390,7 +376,7 @@ exports.uploadListingImages = async (req, res, next) => {
 // PUT /api/listings/:id
 exports.updateListing = async (req, res, next) => {
     try {
-        let listing = await Listing.findById(req.params.id);
+        let listing = await Listing.findOne({ _id: req.params.id, deletedAt: null });
         if (!listing) return res.status(404).json({ success: false, message: 'Listing not found' });
 
         if (listing.owner.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
@@ -405,10 +391,11 @@ exports.updateListing = async (req, res, next) => {
             }
         }
 
-        listing = await Listing.findByIdAndUpdate(req.params.id, updates, {
+        listing = await Listing.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updates, {
             new: true,
             runValidators: true,
         });
+        if (!listing) return res.status(404).json({ success: false, message: 'Listing not found' });
 
         res.json({ success: true, listing });
     } catch (err) {
@@ -440,7 +427,7 @@ exports.deleteListing = async (req, res, next) => {
 // GET /api/listings/my
 exports.getMyListings = async (req, res, next) => {
     try {
-        const listings = await Listing.find({ owner: req.user._id, isActive: true })
+        const listings = await Listing.find({ owner: req.user._id, deletedAt: null, $or: [{ isActive: true }, { moderationPending: true }] })
             .sort('-createdAt')
             .lean();
         res.json({ success: true, listings });
@@ -454,7 +441,10 @@ exports.checkAvailability = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { startDate, endDate } = req.query;
-        const listing = await Listing.findById(id);
+        if (typeof startDate !== 'string' || typeof endDate !== 'string' || !(new Date(startDate) < new Date(endDate))) {
+            return res.status(400).json({ success: false, message: 'Invalid date range' });
+        }
+        const listing = await Listing.findOne({ _id: id, isActive: true, deletedAt: null });
         if (!listing) return res.status(404).json({ success: false, message: 'Listing not found' });
 
         const conflict = await Booking.findOne({
@@ -465,7 +455,7 @@ exports.checkAvailability = async (req, res, next) => {
             ],
         });
 
-        res.json({ success: true, available: !conflict, listing });
+        res.json({ success: true, available: listing.availability?.isAvailable === true && !conflict, listing });
     } catch (err) {
         next(err);
     }

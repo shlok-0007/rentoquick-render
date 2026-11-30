@@ -10,6 +10,7 @@ const Listing = require('../src/models/Listing');
 const Booking = require('../src/models/Booking');
 const Coupon = require('../src/models/Coupon');
 const { createBooking } = require('../src/controllers/bookingController');
+const { getListings, recordView } = require('../src/controllers/listingController');
 const { initSocket } = require('../src/utils/notifications');
 const { couponDiscount } = require('../src/utils/couponPricing');
 const { createBookingSchema, registerSchema } = require('../src/utils/validation');
@@ -18,6 +19,36 @@ const { createOrder } = require('../src/controllers/razorpayController');
 const Razorpay = require('razorpay');
 const { authenticate } = require('../src/middleware/auth');
 const { generateToken } = require('../src/utils/helpers');
+
+test('listing search rejects non-scalar filters before querying MongoDB', async () => {
+    const req = { query: { category: ['Cameras'] } };
+    const res = { status(code) { assert.equal(code, 400); return this; }, json(body) { assert.equal(body.success, false); } };
+    await getListings(req, res, error => { throw error; });
+});
+
+test('view counting filters for public listings and deduplicates only within the recent window', async t => {
+    const events = [];
+    let views = 7;
+    const queryResult = value => ({ select: () => ({ lean: async () => value }) });
+    t.mock.method(Listing, 'findOneAndUpdate', (filter, update) => {
+        assert.equal(filter.isActive, true);
+        assert.equal(filter.deletedAt, null);
+        const match = filter.viewedBy.$not.$elemMatch;
+        if (events.some(view => view.id === match.id && view.kind === match.kind && view.at > match.at.$gt)) return queryResult(null);
+        events.push(update.$push.viewedBy.$each[0]);
+        views += update.$inc.views;
+        return queryResult({ views });
+    });
+    t.mock.method(Listing, 'findOne', () => queryResult({ views }));
+    const req = { params: { id: 'test-listing' }, user: { _id: new mongoose.Types.ObjectId() } };
+    const results = [];
+    const res = { json(body) { results.push(body); } };
+    await recordView(req, res, error => { throw error; });
+    await recordView(req, res, error => { throw error; });
+    events[0].at = new Date(Date.now() - 25 * 3600 * 1000);
+    await recordView(req, res, error => { throw error; });
+    assert.deepEqual(results.map(({ counted, views }) => [counted, views]), [[true, 8], [false, 8], [true, 9]]);
+});
 
 test('coupons cannot discount more than the rental subtotal', () => {
     assert.equal(couponDiscount({ discountType: 'flat', discountValue: 70 }, 50), 50);
