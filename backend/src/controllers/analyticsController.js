@@ -73,7 +73,7 @@ exports.getOwnerAnalytics = async (req, res, next) => {
         ] = await Promise.all([
             summarize({ owner: ownerId }),
             Booking.countDocuments({ owner: ownerId, status: 'active' }),
-            Listing.countDocuments({ owner: ownerId }),
+            Listing.countDocuments({ owner: ownerId, deletedAt: null }),
             Listing.find({ owner: ownerId, isActive: true }).sort('-views').limit(5)
                 .select('title slug images views totalRentals pricePerDay'),
             Booking.aggregate([

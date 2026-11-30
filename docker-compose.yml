@@ -56,7 +56,9 @@ services:
     ports:
       - "5173:5173"
     env_file:
-      - ./frontend/.env 
+      # Optional: the frontend runs without VITE_* keys (Google sign-in/push disabled).
+      - path: ./frontend/.env
+        required: false
     environment:
       - VITE_API_URL=http://localhost:5000
       - API_PROXY_TARGET=http://backend:5000

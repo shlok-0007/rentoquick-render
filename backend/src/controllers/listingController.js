@@ -1,10 +1,11 @@
 const Listing = require('../models/Listing');
 const Booking = require('../models/Booking');
 const { isCloudinaryConfigured } = require('../utils/cloudinary');
-const axios = require('axios');
+const axios = require('axios').create({ timeout: 8000 }); // bound geocoding calls
 const { scoreRentability } = require('../services/rentabilityScorer');
 
 const reservedStatuses = require('../utils/reservations');
+const { checkAvailability: checkBookingAvailability } = require('../services/availability');
 const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const positiveInteger = (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
 
@@ -55,7 +56,8 @@ exports.getListings = async (req, res, next) => {
         }
 
         if (ids) {
-            query._id = { $in: ids.split(',') };
+            // Ignore malformed ids instead of failing the whole request with a CastError.
+            query._id = { $in: ids.split(',').filter(value => /^[a-f\d]{24}$/i.test(value.trim())).map(value => value.trim()).slice(0, 100) };
         }
 
         if (lat !== undefined || lon !== undefined) {
@@ -223,33 +225,29 @@ async function checkSavedSearches(listing) {
 
         const matches = await SavedSearch.find({
             alertEnabled: true,
-            $and: [
-                {
-                    $or: [
-                        { 'filters.category': listing.category },
-                        { 'filters.category': { $exists: false } },
-                        { 'filters.category': null }
-                    ]
-                },
-                {
-                    $or: [
-                        { 'filters.city': { $regex: listing.location.city, $options: 'i' } },
-                        { 'filters.city': { $exists: false } },
-                        { 'filters.city': null }
-                    ]
-                }
-            ]
-        }).populate('user');
+            // Date-specific availability watchers are also SavedSearch rows but
+            // have no filters; they must not match every new listing.
+            'availability.listing': null,
+            user: { $ne: listing.owner },
+            $or: [
+                { 'filters.category': listing.category },
+                { 'filters.category': { $exists: false } },
+                { 'filters.category': null }
+            ],
+        }).select('user name filters');
 
+        const listingCity = String(listing.location?.city || '').toLowerCase();
         for (const search of matches) {
-            // Further filter by price if set
-            const f = search.filters;
+            const f = search.filters || {};
+            // Saved city is a substring filter on the listing city (same as search).
+            if (f.city && !listingCity.includes(f.city.toLowerCase())) continue;
+            if (f.condition && listing.condition !== f.condition) continue;
             if (f.minPrice && listing.pricePerDay < f.minPrice) continue;
             if (f.maxPrice && listing.pricePerDay > f.maxPrice) continue;
             if (f.search && !listing.title.toLowerCase().includes(f.search.toLowerCase())) continue;
 
             await sendNotification({
-                recipient: search.user._id,
+                recipient: search.user,
                 type: 'system',
                 title: 'New Match for Your Saved Search! ✨',
                 content: `A new ${listing.title} was listed in ${listing.location.city} that matches your search "${search.name}".`,
@@ -341,18 +339,14 @@ exports.createListing = async (req, res, next) => {
 
         const listing = await Listing.create(listingData);
 
-        // Check for saved search matches
-        checkSavedSearches(listing);
+        // Only alert saved searches about listings that are publicly visible.
+        if (listing.isActive) checkSavedSearches(listing);
 
         res.status(201).json({ success: true, listing });
     } catch (err) {
-    console.error(err);
-
-    return res.status(500).json({
-        success: false,
-        message: err.message
-    });
-}
+        // Let the shared handler map validation/cast errors to 4xx responses.
+        next(err);
+    }
 };
 
 // POST /api/listings/upload
@@ -444,18 +438,13 @@ exports.checkAvailability = async (req, res, next) => {
         if (typeof startDate !== 'string' || typeof endDate !== 'string' || !(new Date(startDate) < new Date(endDate))) {
             return res.status(400).json({ success: false, message: 'Invalid date range' });
         }
-        const listing = await Listing.findOne({ _id: id, isActive: true, deletedAt: null });
+        const query = /^[a-f\d]{24}$/i.test(id) ? { _id: id } : { slug: id };
+        const listing = await Listing.findOne({ ...query, isActive: true, deletedAt: null });
         if (!listing) return res.status(404).json({ success: false, message: 'Listing not found' });
 
-        const conflict = await Booking.findOne({
-            listing: id,
-            status: { $in: reservedStatuses },
-            $or: [
-                { startDate: { $lt: new Date(endDate) }, endDate: { $gt: new Date(startDate) } }
-            ],
-        });
-
-        res.json({ success: true, available: listing.availability?.isAvailable === true && !conflict, listing });
+        // Same rules as quote/checkout: blocked dates, rental limits and reservations.
+        const issue = await checkBookingAvailability(listing, new Date(startDate), new Date(endDate));
+        res.json({ success: true, available: !issue, reason: issue || undefined, listing });
     } catch (err) {
         next(err);
     }

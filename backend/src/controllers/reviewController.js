@@ -185,8 +185,8 @@ exports.toggleLike = async (req, res, next) => {
 exports.addReply = async (req, res, next) => {
     try {
         const { comment } = req.body;
-        if (!comment || !comment.trim()) {
-            return res.status(400).json({ success: false, message: 'Reply text is required' });
+        if (typeof comment !== 'string' || !comment.trim() || comment.length > 1000) {
+            return res.status(400).json({ success: false, message: 'Reply text is required (max 1000 characters)' });
         }
 
         const review = await Review.findById(req.params.id).populate('listing');

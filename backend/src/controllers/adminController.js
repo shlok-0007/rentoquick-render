@@ -12,7 +12,7 @@ exports.getStats = async (req, res, next) => {
             finance: await summarize(),
             commissionSettings: settings,
             totalUsers: await User.countDocuments(),
-            totalListings: await Listing.countDocuments(),
+            totalListings: await Listing.countDocuments({ deletedAt: null }),
             totalBookings: await Booking.countDocuments(),
             paymentReconciliations: await Booking.countDocuments({ 'paymentDetails.reconciliationRequired': true }),
             pendingListings: await Listing.countDocuments({ moderationPending: true, isActive: false, deletedAt: null }),
@@ -35,15 +35,16 @@ exports.getStats = async (req, res, next) => {
 // GET /api/admin/users
 exports.getUsers = async (req, res, next) => {
     try {
-        const { page = 1, limit = 20 } = req.query;
-        const skip = (Number(page) - 1) * Number(limit);
+        // limit=0 would be an unbounded Mongo query; NaN page breaks skip().
+        const page = Math.min(10000, Math.max(1, parseInt(req.query.page, 10) || 1));
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
         const users = await User.find()
             .select('name email avatar role isSuspended isVerified isEmailVerified createdAt')
-            .sort('-createdAt')
-            .skip(skip)
-            .limit(Number(limit));
+            .sort({ createdAt: -1, _id: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit);
         const total = await User.countDocuments();
-        res.status(200).json({ success: true, users, pagination: { total, page: Number(page), totalPages: Math.ceil(total / Number(limit)) } });
+        res.status(200).json({ success: true, users, pagination: { total, page, totalPages: Math.ceil(total / limit) } });
     } catch (err) {
         next(err);
     }
@@ -77,6 +78,9 @@ exports.approveListing = async (req, res, next) => {
 // PATCH /api/admin/users/:id/suspend
 exports.suspendUser = async (req, res, next) => {
     try {
+        if (String(req.params.id) === String(req.user._id)) {
+            return res.status(400).json({ success: false, message: 'You cannot suspend your own account' });
+        }
         const user = await User.findByIdAndUpdate(req.params.id, { $set: { isSuspended: true }, $inc: { tokenVersion: 1 } }, { new: true });
         if (user) getIO()?.in('session:' + user._id).disconnectSockets(true);
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
