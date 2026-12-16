@@ -1,3 +1,6 @@
+import Pickup from './Pickup';
+import ListingImage from '../common/ListingImage';
+import { paymentsAPI } from '../../api';
 import PriceSummary from './PriceSummary';
 import { TrustPreview } from '../../pages/TrustPage';
 import { formatINR } from '../../lib/marketplaceFormat';
@@ -98,9 +101,22 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
         }
     };
 
-    const handlePayment = async () => {
+    const [paymentMessage, setPaymentMessage] = useState('');
+    const handlePayment = async (checkOnly = false) => {
         try {
             setActionLoading('payment');
+            setPaymentMessage('Checking payment status…');
+            const { data } = await paymentsAPI.status(booking._id);
+            if (data.paymentStatus !== 'unpaid' || data.bookingStatus !== booking.status) {
+                setPaymentMessage('Booking updated.');
+                onUpdate?.();
+                return;
+            }
+            if (checkOnly) {
+                setPaymentMessage('No payment confirmed yet.');
+                return;
+            }
+            setPaymentMessage('Opening checkout…');
             await initiatePayment({
                 bookingId: booking._id,
                 user: user || booking.renter,
@@ -116,6 +132,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
             onStatusUpdate(booking._id, booking.extensionOf ? 'extension_paid' : 'confirmed');
             onUpdate?.();
         } catch (err) {
+            setPaymentMessage('Payment unconfirmed. Check status before retrying.');
             const msg = err?.message || 'Failed to initiate payment';
             // Don't show an error toast for "cancelled" — the onDismiss
             // toast already handled the informational message.
@@ -127,17 +144,16 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
         }
     };
 
-    const imgUrl = booking.listing?.images?.[0]?.url || 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=200';
+    const imgUrl = booking.listing?.images?.[0]?.url;
 
     return (
         <div className="glass rounded-2xl overflow-hidden border-white/50 shadow-xl">
             {/* Main info */}
             <div className="p-5 flex gap-4">
-                <img
+                <ListingImage
                     src={imgUrl}
                     alt={booking.listing?.title}
                     className="w-24 h-20 rounded-xl object-cover flex-shrink-0 shadow-sm"
-                    onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=200'; }}
                 />
                 <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
@@ -172,7 +188,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                     <TrustPreview userId={isOwner ? booking.renter?._id : booking.owner?._id} side={isOwner ? 'renter' : 'owner'} compact />
                     <div className="flex items-center justify-between mt-3">
                         <span className="font-bold text-surface-950">{formatINR(booking.pricing?.totalAmount)}</span>
-                        <button onClick={() => setExpanded(!expanded)} className="flex items-center gap-1 text-xs font-bold text-surface-700 hover:text-primary-500 transition-colors">
+                        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex items-center gap-1 text-xs font-bold text-surface-700 hover:text-primary-500 transition-colors">
                             {expanded ? <><ChevronUp className="w-3.5 h-3.5" /> Less</> : <><ChevronDown className="w-3.5 h-3.5" /> Details</>}
                         </button>
                     </div>
@@ -182,6 +198,10 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
             {/* Expanded details */}
             {expanded && (
                 <div className="border-t border-primary-500/10 p-5 space-y-4 bg-primary-500/5">
+                    {!isOwner && booking.paymentStatus === 'unpaid' && <div>
+                        <button disabled={Boolean(actionLoading)} className="underline py-2" onClick={() => handlePayment(true)}>Check payment status</button>
+                        <p role="status">{paymentMessage}</p>
+                    </div>}
                     <PriceSummary pricing={booking.pricing} discount={booking.discount} owner={isOwner} extension={Boolean(booking.extensionOf)} />
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <p className="font-semibold">Payment · {booking.paymentStatus?.replaceAll('_', ' ') || 'Unavailable'}</p>
@@ -189,6 +209,14 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                     </div>
                     {isOwner && booking.paymentDetails?.paymentId && <p className="break-all text-xs text-surface-700">Payment reference {booking.paymentDetails.paymentId}</p>}
 
+                    <Pickup booking={booking} isOwner={isOwner} onUpdate={onUpdate} />
+                    {!!booking.timeline?.length && <details>
+                        <summary className="cursor-pointer py-3 font-semibold">Booking history</summary>
+                        <ol className="space-y-3 border-l pl-4">{booking.timeline.map((event, index) =>
+                            <li key={event._id || index} className="capitalize">{event.status.replaceAll('_', ' ')}
+                                {event.timestamp && <time className="block text-sm text-surface-600">{new Date(event.timestamp).toLocaleString()}</time>}
+                            </li>)}</ol>
+                    </details>}
                     {(!booking.extensionOf && (['paid', 'partially_refunded'].includes(booking.paymentStatus) || booking.conditionReports?.length)) && (
                         <BookingHandover booking={booking} userId={user?._id} onUpdate={onUpdate} />
                     )}
@@ -283,7 +311,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
 
                     {/* Actions for renter — show Pay Now for both pending & confirmed unpaid bookings */}
                     {!isOwner && (['confirmed', 'pending', 'approved'].includes(booking.status)) && booking.paymentStatus === 'unpaid' && (
-                        <button onClick={handlePayment} disabled={actionLoading === 'payment'} className="w-full py-2.5 rounded-xl btn-primary text-sm font-bold relative z-10 shadow-lg shadow-primary-500/20 flex items-center justify-center gap-2">
+                        <button onClick={() => handlePayment(false)} disabled={actionLoading === 'payment'} className="w-full py-2.5 rounded-xl btn-primary text-sm font-bold relative z-10 shadow-lg shadow-primary-500/20 flex items-center justify-center gap-2">
                             {actionLoading === 'payment' ? (
                                 <>
                                     <Loader2 className="w-4 h-4 animate-spin relative z-10" />

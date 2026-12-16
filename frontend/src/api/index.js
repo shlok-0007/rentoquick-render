@@ -144,6 +144,7 @@ export const pushAPI = {
 
 // ──── Payments ────────────────────────────────────────
 export const paymentsAPI = {
+    status: bookingId => api.post('/payments/status', { bookingId }),
     createOrder: (bookingId) => api.post('/payments/create-order', { bookingId }),
     verify: (data) => api.post('/payments/verify', data)
 };

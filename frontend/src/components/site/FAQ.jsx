@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { HelpCircle, MessageCircle, ChevronDown } from 'lucide-react';
+import { HelpCircle, ChevronDown } from 'lucide-react';
 import { marketplaceAPI } from '../../api';
 
 export default function FAQ() {
@@ -14,21 +14,9 @@ export default function FAQ() {
     }, []);
 
     return (
-        <section id="faq" className="py-16 md:py-24 px-4">
-            <div className="max-w-3xl mx-auto">
-                <div className="text-center mb-12">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-500/10 mb-3">
-                        <span className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                        <span className="text-xs font-bold text-primary-500 uppercase tracking-wider">Got Questions?</span>
-                    </div>
-                    <h2 className="font-display text-3xl md:text-5xl font-extrabold tracking-tight mb-4 text-surface-950 text-balance">
-                        Frequently Asked Questions
-                    </h2>
-                    <p className="text-surface-800 text-base md:text-lg">
-                        Everything you need to know about renting on RentoQuick
-                    </p>
-                </div>
-
+        <section id="faq" className="catalog-section">
+            <div className="max-w-3xl mx-auto mb-12">
+                <h2 className="mb-6">Rental questions</h2>
                 <div className="glass rounded-3xl border-white/50 shadow-sm overflow-hidden">
                     {!faqs.length && <p className="p-5" role="status">{error ? 'Policies are temporarily unavailable.' : 'Loading policies…'}</p>}
                     {faqs.map((faq, idx) => {
@@ -39,6 +27,7 @@ export default function FAQ() {
                                 className={`px-5 ${idx === faqs.length - 1 ? '' : 'border-b border-primary-500/10'}`}
                             >
                                 <button
+                                    aria-expanded={isOpen}
                                     onClick={() => setOpenIdx(isOpen ? -1 : idx)}
                                     className="w-full flex items-center justify-between gap-3 text-left py-5 group"
                                 >
@@ -62,16 +51,6 @@ export default function FAQ() {
                             </div>
                         );
                     })}
-                </div>
-
-                <div className="text-center mt-10">
-                    <p className="text-surface-800 text-sm mb-4">
-                        Still have questions? We're here to help.
-                    </p>
-                    <button className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-primary-500/20 text-primary-500 hover:text-primary-600 hover:bg-primary-500/5 hover:border-primary-500/30 transition-colors font-semibold">
-                        <MessageCircle className="w-4 h-4" />
-                        Chat with Support
-                    </button>
                 </div>
             </div>
         </section>

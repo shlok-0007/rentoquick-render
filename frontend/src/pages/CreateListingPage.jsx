@@ -404,7 +404,7 @@ export default function CreateListingPage() {
                     ))}
                 </div>
 
-                <div className="glass rounded-3xl p-8 border-white/50 shadow-xl">
+                <div className="glass rounded-3xl p-4 sm:p-8 border-white/50 shadow-xl">
                     {/* Step 0: Basic Info */}
                     {step === 0 && (
                         <div className="space-y-5">
@@ -435,12 +435,12 @@ export default function CreateListingPage() {
                             {/* ── Title with AI Generate Button ── */}
                             <div>
                                 <label className="block text-sm font-bold text-surface-800 mb-2">Title <span className="text-primary-500">*</span></label>
-                                <div className="flex gap-2">
+                                <div className="flex flex-col sm:flex-row gap-2">
                                     <input
                                         value={form.title}
                                         onChange={e => { update('title', e.target.value); setErrors(prev => ({ ...prev, title: '' })); }}
                                         placeholder="e.g. Sony A7III Mirrorless Camera"
-                                        className={`flex-1 px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white transition-all font-medium ${errors.title ? 'border-red-400 ring-2 ring-red-100' : 'border-primary-500/10'}`}
+                                        className={`min-w-0 flex-1 px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white transition-all font-medium ${errors.title ? 'border-red-400 ring-2 ring-red-100' : 'border-primary-500/10'}`}
                                     />
                                     <button
                                         type="button"

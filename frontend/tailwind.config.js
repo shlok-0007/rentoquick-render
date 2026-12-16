@@ -12,29 +12,15 @@ export default {
             },
             colors: {
                 primary: {
-                    50: '#fff1f1',
-                    100: '#ffe1e1',
-                    200: '#ffc9c9',
-                    300: '#ffb4b4', // The pink color from palette
-                    400: '#ff8a8a',
-                    500: '#de6b6b', // The rose color from palette
-                    600: '#c54f4f',
-                    700: '#a83a3a',
-                    800: '#8b3131',
-                    900: '#742d2d',
+                    50: '#edf8f3', 100: '#ddf4e9', 200: '#abe2ce', 300: '#69bfaa',
+                    400: '#248873', 500: '#006653', 600: '#004c40', 700: '#004337',
+                    800: '#103d34', 900: '#10352d', 950: '#092821',
                 },
-                accent: {
-                    50: '#fffcf2', // The light cream from palette
-                    100: '#fff3d0', // The yellow cream from palette
-                },
+                accent: { 50: '#f8f9f5', 100: '#ddf4e9' },
                 surface: {
-                    50: '#fffcf2',
-                    100: '#fff8e1',
-                    200: '#fff3d0',
-                    300: '#ffecb3',
-                    800: '#4a4a4a', // Dark text color
-                    900: '#2d2d2d', // Darker text color
-                    950: '#1a1a1a',
+                    50: '#f8f9f5', 100: '#edf2ed', 200: '#dce4df', 300: '#b6c5be',
+                    400: '#748580', 500: '#617671', 600: '#50635f', 700: '#405651',
+                    800: '#354c46', 900: '#233c36', 950: '#142824',
                 },
             },
             animation: {

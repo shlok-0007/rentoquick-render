@@ -1,3 +1,4 @@
+import { returnPath } from './lib/returnPath';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useEffect, lazy, Suspense } from 'react';
@@ -56,23 +57,25 @@ function AdminRoute({ children }) {
 }
 
 function PrivateRoute({ children }) {
+  const location = useLocation();
   const { isAuthenticated, user, loading } = useAuth();
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-surface-50">
       <div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
     </div>
   );
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   if (user && !user.isEmailVerified && window.location.pathname !== '/verify-email') {
-    return <Navigate to="/verify-email" replace />;
+    return <Navigate to="/verify-email" state={{ from: location.pathname + location.search, email: user.email }} replace />;
   }
   return children;
 }
 
 function GuestRoute({ children }) {
+  const { state } = useLocation();
   const { isAuthenticated, loading } = useAuth();
   if (loading) return null;
-  return isAuthenticated ? <Navigate to="/" replace /> : children;
+  return isAuthenticated ? <Navigate to={returnPath(state?.from)} replace /> : children;
 }
 
 // Captures referral code from URL (?ref=CODE) and persists in localStorage
@@ -102,15 +105,15 @@ export default function App() {
         position="top-right"
         toastOptions={{
           style: {
-            background: '#fffcf2',
-            color: '#4a4a4a',
-            border: '1px solid rgba(222, 107, 107, 0.1)',
+            background: '#ffffff',
+            color: '#142824',
+            border: '1px solid rgba(0, 102, 83, 0.1)',
             borderRadius: '12px',
             fontSize: '14px',
             boxShadow: '0 10px 30px rgba(0,0,0,0.05)',
           },
-          success: { iconTheme: { primary: '#de6b6b', secondary: '#fffcf2' } },
-          error: { iconTheme: { primary: '#ef4444', secondary: '#fffcf2' } },
+          success: { iconTheme: { primary: '#006653', secondary: '#ffffff' } },
+          error: { iconTheme: { primary: '#ef4444', secondary: '#ffffff' } },
         }}
       />
       <Suspense fallback={<PageFallback />}>

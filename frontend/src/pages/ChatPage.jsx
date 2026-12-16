@@ -22,7 +22,10 @@ export default function ChatPage() {
     const threadRequest = useRef(null);
     const [loading, setLoading] = useState(true);
     const [msgLoading, setMsgLoading] = useState(false);
-    const [content, setContent] = useState('');
+    const [drafts, setDrafts] = useState({});
+    const content = drafts[activeConvId] || '';
+    const followLatest = useRef(true);
+    const [showLatest, setShowLatest] = useState(false);
     const [typingUser, setTypingUser] = useState(null);
     const [onlineUsers, setOnlineUsers] = useState({});
     const [sending, setSending] = useState(false);
@@ -86,7 +89,8 @@ export default function ChatPage() {
         setMessages([]);
         setNextBefore(null);
         setLoadingOlder(false);
-        setContent('');
+        followLatest.current = true;
+        setShowLatest(false);
         setTypingUser(null);
         historyScroll.current = null;
         setMsgLoading(Boolean(activeConvId));
@@ -125,7 +129,9 @@ export default function ChatPage() {
         if (scrollRef.current) {
             const viewport = scrollRef.current;
             const previous = historyScroll.current;
-            viewport.scrollTop = previous ? previous.top + viewport.scrollHeight - previous.height : viewport.scrollHeight;
+            if (previous) viewport.scrollTop = previous.top + viewport.scrollHeight - previous.height;
+            else if (followLatest.current) viewport.scrollTop = viewport.scrollHeight;
+            else setShowLatest(true);
             historyScroll.current = null;
         }
     }, [messages]);
@@ -210,7 +216,7 @@ export default function ChatPage() {
     // Send typing indicator while user types
     const handleInputChange = (e) => {
         const val = e.target.value;
-        setContent(val);
+        setDrafts(previous => ({ ...previous, [activeConvId]: val }));
 
         if (!activeConvId || !socket) return;
         const activeConv = conversations.find(c => c._id === activeConvId);
@@ -251,10 +257,11 @@ export default function ChatPage() {
             setConversations(previous => previous.map(row =>
                 row._id === activeConvId ? { ...row, lastMessage: data.message } : row
             ));
+            setDrafts(previous => previous[activeConvId] === content ? { ...previous, [activeConvId]: '' } : previous);
             if (signal && !signal.aborted) {
                 setMessages(previous => previous.some(message => message._id === data.message._id)
                     ? previous : [...previous, data.message]);
-                setContent('');
+                followLatest.current = true;
                 if (targetUserId || listingId) setSearchParams({ id: activeConvId }, { replace: true });
             }
             if (data.warning) toast(data.warning);
@@ -272,9 +279,9 @@ export default function ChatPage() {
     const isOtherOnline = otherUserId ? onlineUsers[otherUserId] : false;
 
     return (
-        <div className="min-h-[calc(100-80px)] h-[calc(100vh-80px)] flex flex-col md:flex-row bg-surface-50 overflow-hidden">
+        <div className="h-[calc(100dvh-64px)] flex flex-col md:flex-row bg-surface-50 overflow-hidden">
             {/* Sidebar: Conversations */}
-            <div className={`w-full md:w-80 border-r border-primary-500/10 flex flex-col bg-white ${activeConvId ? 'hidden md:flex' : 'flex'}`}>
+            <div className={`w-full md:w-96 border-r border-primary-500/10 flex flex-col bg-white ${activeConvId ? 'hidden md:flex' : 'flex'}`}>
                 <div className="p-4 border-b border-primary-500/10">
                     <h1 className="font-display text-xl font-bold text-surface-950 flex items-center gap-2">
                         <MessageSquare className="w-5 h-5 text-primary-500" />
@@ -363,7 +370,10 @@ export default function ChatPage() {
                         </div>
 
                         {/* Messages List */}
-                        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">
+                        <div ref={scrollRef} onScroll={({ currentTarget }) => {
+                            followLatest.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64;
+                            if (followLatest.current) setShowLatest(false);
+                        }} className="flex-1 overflow-y-auto p-4 space-y-4">
                             {nextBefore && <button type="button" disabled={loadingOlder} onClick={loadOlder}>Load older messages</button>}
                             {msgLoading ? (
                                 <div className="flex justify-center py-4"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary-500" /></div>
@@ -414,11 +424,15 @@ export default function ChatPage() {
                             )}
                         </div>
 
-                        {/* Chat Input */}
+                        {showLatest && <button className="btn-primary self-center px-4 py-2" onClick={() => {
+                            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+                            followLatest.current = true;
+                            setShowLatest(false);
+                        }}>Jump to latest</button>}
                         <form onSubmit={handleSend} className="p-4 bg-white border-t border-primary-500/10 flex gap-2 sm:gap-4">
                             <input
                                 type="text"
-                                value={content}
+                                aria-label="Message" value={content}
                                 onChange={handleInputChange}
                                 placeholder="Write your message..."
                                 className="flex-1 px-4 py-3 rounded-2xl input-dark text-sm bg-surface-50 focus:bg-white transition-all border-primary-500/5 font-medium"
@@ -426,7 +440,7 @@ export default function ChatPage() {
                             />
                             <button
                                 type="submit"
-                                disabled={sending || !content.trim()}
+                                aria-label="Send message" disabled={sending || !content.trim()}
                                 className="p-3 rounded-2xl btn-primary text-white shadow-lg shadow-primary-500/20 relative z-10 flex items-center justify-center disabled:opacity-50"
                             >
                                 <Send className={`w-5 h-5 relative z-10 ${sending ? 'animate-pulse' : ''}`} />

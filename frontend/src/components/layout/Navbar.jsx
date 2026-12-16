@@ -1,3 +1,4 @@
+import AccountLinks from './AccountLinks';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -5,20 +6,21 @@ import { useLanguage } from '../../context/LanguageContext';
 import { messagesAPI } from '../../api';
 import {
     Menu, X, Search, Bell, ChevronDown, LogOut,
-    User, Package, BookOpen, Heart, Plus, MessageSquare, ShieldAlert, BarChart3,
-    Gavel, Bookmark, Zap, Bot,
+    User, Plus, MessageSquare,
+    Zap, Bot, Sun, Moon,
 } from 'lucide-react';
 
 const navLinks = [
     { label: 'Browse', to: '/listings' },
-    { label: 'How it Works', to: '/#how-it-works' },
+    { label: 'How it works', to: '/#how-it-works' },
 ];
 
 export default function Navbar() {
     const { user, isAuthenticated, logout, notifications, clearNotifications, socket, subscribeToPush } = useAuth();
-    const { t } = useLanguage();
+    const { t, lang, setLang } = useLanguage();
     const navigate = useNavigate();
     const location = useLocation();
+    const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark');
     const [menuOpen, setMenuOpen] = useState(false);
     const [dropOpen, setDropOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
@@ -27,14 +29,43 @@ export default function Navbar() {
     const [unreadMsgCount, setUnreadMsgCount] = useState(0);
 
     useEffect(() => {
-        const handler = () => setScrolled(window.scrollY > 12);
-        window.addEventListener('scroll', handler, { passive: true });
-        return () => window.removeEventListener('scroll', handler);
-    }, []);
+        const form = document.querySelector('.rental-search');
+        if (!form) return;
+        const observer = new IntersectionObserver(([entry]) => setScrolled(entry.boundingClientRect.bottom <= 64),
+            { rootMargin: '-64px 0px 0px' });
+        observer.observe(form);
+        return () => observer.disconnect();
+    }, [location.pathname]);
 
-    const [menuPath, setMenuPath] = useState(location.pathname);
-    if (menuPath !== location.pathname) {
-        setMenuPath(location.pathname);
+    useEffect(() => {
+        function escape(event) {
+            if (event.key !== 'Escape') return;
+            const selector = notifOpen ? '.notice-button' : menuOpen ? '[aria-label="Toggle navigation"]' : '[aria-label="Account menu"]';
+            if (notifOpen || menuOpen || dropOpen) document.querySelector(selector)?.focus();
+            setMenuOpen(false);
+            setNotifOpen(false);
+            setDropOpen(false);
+        }
+        if (!menuOpen && !dropOpen && !notifOpen) return;
+        function closeOutside(event) {
+            if (event.target.closest('.market-nav')) return;
+            setMenuOpen(false);
+            setDropOpen(false);
+            setNotifOpen(false);
+        }
+        document.addEventListener('keydown', escape);
+        document.addEventListener('pointerdown', closeOutside);
+        document.addEventListener('focusin', closeOutside);
+        return () => {
+            document.removeEventListener('keydown', escape);
+            document.removeEventListener('pointerdown', closeOutside);
+            document.removeEventListener('focusin', closeOutside);
+        };
+    }, [menuOpen, notifOpen, dropOpen]);
+
+    const [menuKey, setMenuKey] = useState(location.key);
+    if (menuKey !== location.key) {
+        setMenuKey(location.key);
         setMenuOpen(false);
         setDropOpen(false);
         setNotifOpen(false);
@@ -97,11 +128,11 @@ export default function Navbar() {
     };
 
     return (
-        <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? 'glass shadow-lg shadow-primary-500/5' : 'bg-transparent'}`}>
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <nav className={`market-nav fixed top-0 left-0 right-0 z-50 transition-shadow duration-300 ${scrolled ? 'glass shadow-lg shadow-primary-500/5' : 'bg-transparent'}`}>
+            <div className="page-width">
                 <div className="flex items-center justify-between h-16 md:h-18">
                     {/* Logo */}
-                    <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+                    <Link to="/" aria-label="RentoQuick home" className="flex items-center gap-2.5 group shrink-0">
                         <div className="relative">
                             <div className="absolute inset-0 bg-gradient-to-br from-primary-500 to-primary-300 rounded-xl blur-md opacity-50 group-hover:opacity-80 transition-opacity" />
                             <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-primary-300 flex items-center justify-center shadow-lg shadow-primary-500/30">
@@ -112,12 +143,12 @@ export default function Navbar() {
                     </Link>
 
                     {/* Desktop Search */}
-                    <form onSubmit={handleSearch} className="hidden md:flex items-center flex-1 max-w-md mx-8">
+                    <form onSubmit={handleSearch} className={location.pathname === "/listings" || (location.pathname === "/" && !scrolled) ? "hidden" : "hidden xl:flex items-center flex-1 max-w-md mx-8"}>
                         <div className="relative w-full group">
                             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-800 group-focus-within:text-primary-500 transition-colors" />
                             <input
                                 type="text"
-                                placeholder="Search cameras, bikes, drones..."
+                                aria-label="Search listings" placeholder="Search cameras, bikes, drones..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 className="w-full pl-10 pr-4 h-10 rounded-xl text-sm input-dark bg-white/70 focus:bg-white"
@@ -125,32 +156,19 @@ export default function Navbar() {
                         </div>
                     </form>
 
-                    {/* Desktop Nav */}
-                    <div className="hidden md:flex items-center gap-1">
-                        {navLinks.map((link) => (
-                            <a
-                                key={link.label}
-                                href={link.to}
-                                className="px-3 py-2 text-sm font-semibold text-surface-800 hover:text-primary-500 transition-colors rounded-lg hover:bg-primary-500/5"
-                            >
-                                {link.label}
-                            </a>
-                        ))}
-
-                        {isAuthenticated && <Link to="/assistant" aria-label="Rental assistant" title="Rental assistant"
-                            aria-current={location.pathname === '/assistant' ? 'page' : undefined}
-                            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-surface-800 hover:bg-primary-50 hover:text-primary-700">
-                            <Bot className="size-5 shrink-0" aria-hidden="true" /><span className="hidden xl:inline">Rental assistant</span>
-                        </Link>}
-                        <div className="w-px h-6 bg-primary-500/10 mx-2" />
-
-                        {isAuthenticated ? (
-                            <>
-                                {/* Notifications */}
-                                <div className="relative">
+                    <div className="header-tools">
+                        <button aria-label="Switch language" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}>{lang === 'en' ? 'हिं' : 'EN'}</button>
+                        <button aria-label="Dark mode" aria-pressed={dark} onClick={() => {
+                            const theme = dark ? 'light' : 'dark';
+                            document.documentElement.dataset.theme = theme;
+                            setDark(!dark);
+                            localStorage.setItem('rq_theme', theme);
+                        }}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>
+                        {isAuthenticated && (
+<div className="relative">
                                     <button
-                                        onClick={() => setNotifOpen(!notifOpen)}
-                                        className="p-2 rounded-xl btn-ghost text-surface-800 hover:text-primary-500 relative"
+                                        aria-label="Notifications" aria-expanded={notifOpen} onClick={() => { setNotifOpen(!notifOpen); setDropOpen(false); setMenuOpen(false); }}
+                                        className="notice-button p-2 rounded-xl btn-ghost text-surface-800 hover:text-primary-500 relative"
                                     >
                                         <Bell className="w-5 h-5" />
                                         {notifications.filter(n => !n.isRead).length > 0 && (
@@ -158,7 +176,7 @@ export default function Navbar() {
                                         )}
                                     </button>
                                     {notifOpen && (
-                                        <div className="absolute right-0 mt-2 w-80 glass rounded-2xl shadow-xl overflow-hidden border border-primary-500/10 scale-in-center">
+                                        <div className="notice-panel absolute right-0 mt-2 w-80 glass rounded-2xl shadow-xl overflow-hidden border border-primary-500/10 scale-in-center">
                                             <div className="px-4 py-3 border-b border-primary-500/10 bg-primary-500/5 flex justify-between items-center">
                                                 <span className="text-sm font-bold text-surface-950">Notifications</span>
                                                 <button onClick={() => clearNotifications()} className="text-[10px] font-bold text-primary-500 uppercase">Clear All</button>
@@ -171,9 +189,9 @@ export default function Navbar() {
                                                     <div className="p-8 text-center text-surface-700 text-sm italic font-medium">No new notifications</div>
                                                 ) : (
                                                     notifications.slice(0, 8).map((n, i) => (
-                                                        <div
-                                                            key={i}
-                                                            className="p-4 border-b border-primary-500/5 hover:bg-primary-500/5 transition-colors cursor-pointer"
+                                                        <button
+                                                            key={n._id || i}
+                                                            className="w-full text-left p-4 border-b border-primary-500/5 hover:bg-primary-500/5 transition-colors cursor-pointer"
                                                             onClick={() => {
                                                                 if (n.link) navigate(n.link);
                                                                 setNotifOpen(false);
@@ -181,7 +199,7 @@ export default function Navbar() {
                                                         >
                                                             <p className="text-xs font-bold text-surface-950 mb-0.5">{n.title}</p>
                                                             <p className="text-xs text-surface-800 line-clamp-2 font-medium">{n.content}</p>
-                                                        </div>
+                                                        </button>
                                                     ))
                                                 )}
                                             </div>
@@ -189,6 +207,34 @@ export default function Navbar() {
                                     )}
                                 </div>
 
+                        )}
+                    </div>
+                    {/* Desktop Nav */}
+                    <div className="hidden lg:flex items-center gap-1">
+                        {!isAuthenticated && <Link to="/listings/new" className="list-action"><Plus size={17} /> List an item</Link>}
+                        {navLinks.map((link) => (
+                            <a
+                                key={link.label}
+                                aria-current={location.pathname === link.to ? 'page' : undefined} href={link.to}
+                                className="px-3 py-2 text-sm font-semibold text-surface-800 hover:text-primary-500 transition-colors rounded-lg hover:bg-primary-500/5"
+                            >
+                                {link.label}
+                            </a>
+                        ))}
+
+                        {isAuthenticated && <Link to="/messages" aria-label={'Messages, ' + unreadMsgCount + ' unread'} title="Messages" className="relative p-3">
+                            <MessageSquare size={20} />
+                            {unreadMsgCount > 0 && <span className="absolute top-0 right-0 rounded-full bg-primary-500 text-xs text-white px-1">{unreadMsgCount}</span>}
+                        </Link>}
+                        {isAuthenticated && <Link to="/assistant" aria-label="Rental assistant" title="Rental assistant"
+                            aria-current={location.pathname === '/assistant' ? 'page' : undefined}
+                            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-surface-800 hover:bg-primary-50 hover:text-primary-700">
+                            <Bot className="size-5 shrink-0" aria-hidden="true" /><span className="hidden xl:inline">Rental assistant</span>
+                        </Link>}
+                        <div className="w-px h-6 bg-primary-500/10 mx-2" />
+
+                        {isAuthenticated ? (
+                            <>
                                 {/* List item button */}
                                 <button
                                     onClick={() => handleAuthRequired('/listings/new')}
@@ -201,7 +247,7 @@ export default function Navbar() {
                                 {/* User menu */}
                                 <div className="relative">
                                     <button
-                                        onClick={() => setDropOpen(!dropOpen)}
+                                        aria-label="Account menu" aria-expanded={dropOpen} onClick={() => { setDropOpen(!dropOpen); setNotifOpen(false); }}
                                         className="flex items-center gap-2 ml-1 px-2 py-1.5 rounded-xl hover:bg-primary-500/5 transition-colors"
                                     >
                                         {user?.avatar ? (
@@ -227,46 +273,12 @@ export default function Navbar() {
                                         <ChevronDown className={`w-3.5 h-3.5 text-surface-800 transition-transform ${dropOpen ? 'rotate-180' : ''}`} />
                                     </button>
                                     {dropOpen && (
-                                        <div className="absolute right-0 mt-2 w-60 glass rounded-2xl shadow-xl overflow-hidden border border-primary-500/10 scale-in-center">
+                                        <div className="absolute right-0 mt-2 w-64 glass rounded-2xl shadow-xl overflow-y-auto max-h-[calc(100dvh-88px)] border border-primary-500/10 scale-in-center">
                                             <div className="px-4 py-3 border-b border-primary-500/10 bg-primary-500/5">
                                                 <p className="text-sm font-bold text-surface-950 truncate">{user?.name}</p>
                                                 <p className="text-xs text-surface-800 truncate font-medium">{user?.email}</p>
                                             </div>
-                                            <div className="py-1">
-                                                {[
-                                                    { to: '/profile', icon: User, label: t('common.profile') },
-                                                    { to: '/my-listings', icon: Package, label: 'My Listings' },
-                                                    { to: '/bookings', icon: BookOpen, label: t('common.bookings') },
-                                                    { to: '/messages', icon: MessageSquare, label: t('common.messages'), badge: unreadMsgCount },
-                                                    { to: '/saved-searches', icon: Bookmark, label: 'Saved Searches' },
-                                                    { to: '/disputes', icon: Gavel, label: 'Resolution Center' },
-                                                    { to: '/analytics', icon: BarChart3, label: 'Analytics' },
-                                                    { to: '/wishlist', icon: Heart, label: 'Wishlist' },
-                                                ].map(({ to, icon: Icon, label, badge }) => (
-                                                    <Link
-                                                        key={to}
-                                                        to={to}
-                                                        className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium transition-colors ${location.pathname === to ? 'bg-primary-500/10 text-primary-500' : 'text-surface-800 hover:bg-primary-500/5 hover:text-primary-500'}`}
-                                                    >
-                                                        <Icon className="w-4 h-4 text-primary-500" />
-                                                        <span className="flex-1">{label}</span>
-                                                        {badge > 0 && (
-                                                            <span className="ml-auto w-5 h-5 rounded-full bg-primary-500 text-white text-[10px] font-bold flex items-center justify-center">
-                                                                {badge > 9 ? '9+' : badge}
-                                                            </span>
-                                                        )}
-                                                    </Link>
-                                                ))}
-                                            </div>
-                                            {user?.role === 'admin' && (
-                                                <Link
-                                                    to="/admin"
-                                                    className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-primary-500 hover:bg-primary-500/10 transition-colors border-t border-primary-500/10"
-                                                >
-                                                    <ShieldAlert className="w-4 h-4" />
-                                                    Admin Dashboard
-                                                </Link>
-                                            )}
+                                            <AccountLinks admin={user?.role === 'admin'} />
                                             <button
                                                 onClick={handleLogout}
                                                 className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-primary-500 font-bold hover:bg-primary-500/10 transition-colors border-t border-primary-500/10"
@@ -281,7 +293,7 @@ export default function Navbar() {
                         ) : (
                             <>
                                 <Link to="/login" className="px-4 py-2 rounded-xl btn-ghost text-sm font-semibold ml-1">{t('common.login')}</Link>
-                                <Link to="/register" className="btn-coral ml-1 h-10 px-4 rounded-xl flex items-center text-sm font-semibold">
+                                <Link to="/register" className="btn-coral ml-1 h-11 px-5 flex items-center text-sm font-semibold">
                                     {t('common.register')}
                                 </Link>
                             </>
@@ -289,8 +301,12 @@ export default function Navbar() {
                     </div>
 
                     {/* Mobile menu button */}
-                    <div className="flex md:hidden items-center gap-1">
-                        <button onClick={() => setMenuOpen(!menuOpen)} className="p-2 rounded-lg btn-ghost">
+                    <div className="flex lg:hidden items-center gap-1">
+                        {isAuthenticated && <Link to="/messages" aria-label={'Messages, ' + unreadMsgCount + ' unread'} title="Messages" className="relative p-3">
+                            <MessageSquare size={20} />
+                            {unreadMsgCount > 0 && <span className="absolute top-0 right-0 rounded-full bg-primary-500 text-xs text-white px-1">{unreadMsgCount}</span>}
+                        </Link>}
+                        <button aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => { setMenuOpen(!menuOpen); setNotifOpen(false); }} className="p-2 rounded-lg btn-ghost">
                             {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
                         </button>
                     </div>
@@ -299,21 +315,21 @@ export default function Navbar() {
 
             {/* Mobile menu */}
             {menuOpen && (
-                <div className="md:hidden glass border-t border-primary-500/10">
+                <div className="lg:hidden glass border-t border-primary-500/10">
                     <div className="px-4 py-4 space-y-2 max-h-[80vh] overflow-y-auto">
-                        <form onSubmit={handleSearch} className="flex gap-2 mb-4">
+                        {location.pathname !== "/listings" && <form onSubmit={handleSearch} className="flex gap-2 mb-4">
                             <div className="relative flex-1">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-800" />
                                 <input
                                     type="text"
-                                    placeholder="Search..."
+                                    aria-label="Search rentals" placeholder="Search..."
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm input-dark bg-white/60"
                                 />
                             </div>
                             <button type="submit" className="btn-coral px-4 py-2.5 rounded-xl text-sm font-semibold">Go</button>
-                        </form>
+                        </form>}
                         <Link to="/listings" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-semibold hover:bg-primary-500/5 hover:text-primary-500">Browse Listings</Link>
                         {isAuthenticated ? (
                             <>
@@ -321,18 +337,7 @@ export default function Navbar() {
                                     <Plus className="w-4 h-4" /> List an Item
                                 </button>
                                 <Link to="/assistant" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-primary-500/5"><Bot className="size-4" aria-hidden="true" />Rental assistant</Link>
-                                <Link to="/profile" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">Profile</Link>
-                                <Link to="/my-listings" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">My Listings</Link>
-                                <Link to="/bookings" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">My Bookings</Link>
-                                <Link to="/messages" className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">
-                                    Messages
-                                    {unreadMsgCount > 0 && (
-                                        <span className="w-5 h-5 rounded-full bg-primary-500 text-white text-[10px] font-bold flex items-center justify-center">
-                                            {unreadMsgCount > 9 ? '9+' : unreadMsgCount}
-                                        </span>
-                                    )}
-                                </Link>
-                                <Link to="/wishlist" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-medium hover:bg-primary-500/5">Wishlist</Link>
+                                <AccountLinks admin={user?.role === 'admin'} />
                                 <button onClick={handleLogout} className="block w-full text-left px-3 py-2.5 rounded-lg text-sm text-primary-500 font-bold hover:bg-primary-500/10">Sign Out</button>
                             </>
                         ) : (

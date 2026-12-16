@@ -1,3 +1,4 @@
+import Retry from '../components/ui/Retry';
 import { ConditionPhotos } from '../components/bookings/BookingHandover';
 import { useState, useEffect, useCallback } from 'react';
 import { disputesAPI, adminAPI } from '../api';
@@ -10,7 +11,10 @@ export default function DisputesPage() {
     const [disputes, setDisputes] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedDispute, setSelectedDispute] = useState(null);
-    const [message, setMessage] = useState('');
+    const [drafts, setDrafts] = useState({});
+    const [failed, setFailed] = useState(false);
+    const message = drafts[selectedDispute?._id] || '';
+    const setMessage = text => setDrafts(previous => ({ ...previous, [selectedDispute._id]: text }));
     const [sending, setSending] = useState(false);
 
     const { user } = useAuth();
@@ -20,8 +24,9 @@ export default function DisputesPage() {
         try {
             const res = await (isAdmin ? disputesAPI.getAll() : disputesAPI.getMy());
             setDisputes(res.data.disputes);
+            setFailed(false);
         } catch {
-            toast.error('Failed to fetch disputes');
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -50,12 +55,17 @@ export default function DisputesPage() {
         try {
             await disputesAPI.respond(selectedDispute._id, { message });
             setMessage('');
-            // Refresh detailed view
+        } catch {
+            toast.error('Failed to send response');
+            setSending(false);
+            return;
+        }
+        try {
             const res = await disputesAPI.getOne(selectedDispute._id);
             setSelectedDispute(res.data.dispute);
             toast.success('Response sent');
         } catch {
-            toast.error('Failed to send response');
+            toast.error('Response sent. Reopen the case to refresh the conversation.');
         } finally {
             setSending(false);
         }
@@ -88,7 +98,7 @@ export default function DisputesPage() {
                         </h1>
                     </div>
 
-                    {disputes.length === 0 ? (
+                    {failed ? <Retry onRetry={fetchDisputes}>Could not load cases.</Retry> : disputes.length === 0 ? (
                         <div className="text-center py-12 bg-white rounded-3xl border border-surface-100 border-dashed">
                             <div className="w-12 h-12 bg-surface-50 rounded-full flex items-center justify-center mx-auto mb-3">
                                 <AlertCircle className="w-6 h-6 text-surface-400" />
@@ -100,11 +110,18 @@ export default function DisputesPage() {
                             {disputes.map(dispute => (
                                 <button
                                     key={dispute._id}
+                                    aria-pressed={selectedDispute?._id === dispute._id}
+                                    disabled={sending}
                                     onClick={async () => {
                                         setLoading(true);
-                                        const res = await disputesAPI.getOne(dispute._id);
-                                        setSelectedDispute(res.data.dispute);
-                                        setLoading(false);
+                                        try {
+                                            const res = await disputesAPI.getOne(dispute._id);
+                                            setSelectedDispute(res.data.dispute);
+                                        } catch {
+                                            toast.error('Case unavailable. Choose the case again to retry.');
+                                        } finally {
+                                            setLoading(false);
+                                        }
                                     }}
                                     className={`w-full text-left p-4 rounded-2xl border transition-all ${selectedDispute?._id === dispute._id
                                             ? 'bg-primary-50 border-primary-200 ring-2 ring-primary-500/10'
@@ -216,14 +233,14 @@ export default function DisputesPage() {
                                     <div className="flex gap-2">
                                         <input
                                             type="text"
-                                            value={message}
+                                            aria-label="Response to dispute" disabled={sending} value={message}
                                             onChange={(e) => setMessage(e.target.value)}
                                             placeholder="Type your response to the dispute..."
-                                            className="flex-1 h-12 px-4 bg-surface-50 border border-surface-200 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                                            className="min-w-0 flex-1 h-12 px-4 bg-surface-50 border border-surface-200 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none transition-all"
                                         />
                                         <button
                                             type="submit"
-                                            disabled={sending || !message.trim()}
+                                            aria-label="Send response" disabled={sending || !message.trim()}
                                             className="w-12 h-12 bg-primary-600 text-white rounded-xl flex items-center justify-center hover:bg-primary-700 disabled:opacity-50 transition-all shadow-md shadow-primary-500/20"
                                         >
                                             {sending ? <Loader2 className="w-5 h-5 animate-spin" /> : <MessageSquare className="w-5 h-5" />}

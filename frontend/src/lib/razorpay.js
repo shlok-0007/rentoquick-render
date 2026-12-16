@@ -49,10 +49,13 @@ export function loadRazorpay() {
             if (window.Razorpay) {
                 resolve(true);
             } else {
+                script.remove();
+                scriptPromise = null;
                 reject(new Error('Razorpay script loaded but window.Razorpay is undefined'));
             }
         };
         script.onerror = () => {
+            script.remove();
             scriptPromise = null; // allow retry
             reject(new Error('Failed to load Razorpay script. Check your network connection.'));
         };

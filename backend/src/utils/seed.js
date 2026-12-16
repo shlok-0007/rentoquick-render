@@ -83,9 +83,9 @@ async function seed() {
             {
                 title: 'Trek Domane AL3 Road Bike',
                 description: 'Lightweight aluminum road bike, perfect for city rides and casual racing. Professionally serviced and ready to ride.',
-                category: 'Sports & Outdoors', condition: 'Good',
+                category: 'Sports & Fitness Equipment', condition: 'Good',
                 pricePerDay: 350, pricePerWeek: 2000, securityDeposit: 2000,
-                images: [{ url: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600', alt: 'Road Bike' }],
+                images: [{ url: '/media/road-bike.webp', alt: 'Road Bike' }],
                 owner: u2._id, location: { city: 'Bangalore', state: 'Karnataka', country: 'India' },
                 features: ['21-speed', 'Alloy frame', 'Helmet included', 'Lock included'],
                 tags: ['bike', 'cycling', 'road bike', 'trek'],
@@ -105,9 +105,9 @@ async function seed() {
             {
                 title: 'Yamaha FZ-S Motorcycle',
                 description: 'Fuel-injected street commuter motorcycle. Excellent city fuel economy. Valid license required. Includes helmet.',
-                category: 'Vehicles', condition: 'Good',
+                category: 'Vehicles - Bikes & Scooters', condition: 'Good',
                 pricePerDay: 600, pricePerWeek: 3500, pricePerMonth: 12000, securityDeposit: 3000,
-                images: [{ url: 'https://images.unsplash.com/photo-1558618047-3c8c69c01cc7?w=600', alt: 'Motorcycle' }],
+                images: [{ url: '/media/motorbike.webp', alt: 'Motorcycle' }],
                 owner: u2._id, location: { city: 'Bangalore', state: 'Karnataka', country: 'India' },
                 features: ['Fuel injection', '149cc', 'License required', 'Helmet included', 'Full tank'],
                 tags: ['motorcycle', 'yamaha', 'bike', 'two-wheeler'],
@@ -116,7 +116,7 @@ async function seed() {
             {
                 title: 'Bose QuietComfort 45 Headphones',
                 description: 'Premium ANC headphones with 24-hour battery, carrying case, and charging cable. Perfect for work, travel, and WFH setups.',
-                category: 'Electronics', condition: 'Like New',
+                category: 'Electronics & Gadgets', condition: 'Like New',
                 pricePerDay: 300, pricePerWeek: 1600, securityDeposit: 2000,
                 images: [{ url: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600', alt: 'Headphones' }],
                 owner: u1._id, location: { city: 'Mumbai', state: 'Maharashtra', country: 'India' },
@@ -127,7 +127,7 @@ async function seed() {
             {
                 title: 'Camping Tent — 4-Person Waterproof',
                 description: 'Double-wall, waterproof 4-person tent with UV protection. Includes rain fly, tent poles, stakes, and carry bag.',
-                category: 'Sports & Outdoors', condition: 'Good',
+                category: 'Sports & Fitness Equipment', condition: 'Good',
                 pricePerDay: 450, pricePerWeek: 2500, securityDeposit: 1000,
                 images: [{ url: 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=600', alt: 'Camping Tent' }],
                 owner: u3._id, location: { city: 'Delhi', state: 'Delhi', country: 'India' },
@@ -138,7 +138,7 @@ async function seed() {
             {
                 title: 'Apple MacBook Pro M2 14"',
                 description: 'High-performance laptop with Apple M2 chip, 16GB RAM, 512GB SSD. Ideal for video editing, coding, and creative work. Charger included.',
-                category: 'Electronics', condition: 'Like New',
+                category: 'Electronics & Gadgets', condition: 'Like New',
                 pricePerDay: 2000, pricePerWeek: 11000, pricePerMonth: 38000, securityDeposit: 10000,
                 images: [{ url: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600', alt: 'MacBook Pro' }],
                 owner: u2._id, location: { city: 'Bangalore', state: 'Karnataka', country: 'India' },
@@ -153,9 +153,9 @@ async function seed() {
 
         console.log(`\n🎉 Seeding complete!\n`);
         console.log(`📧 Demo credentials:`);
-        console.log(`   arjun@example.com / password123`);
-        console.log(`   priya@example.com / password123`);
-        console.log(`   rahul@example.com / password123\n`);
+        console.log(`   arjun@example.com`);
+        console.log(`   priya@example.com`);
+        console.log(`   rahul@example.com\n`);
 
         process.exit(0);
     } catch (error) {

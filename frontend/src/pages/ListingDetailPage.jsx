@@ -1,8 +1,11 @@
+import ListingImage from '../components/common/ListingImage';
+import Panel from '../components/ui/Panel';
+import Retry from '../components/ui/Retry';
 import PriceSummary from '../components/bookings/PriceSummary';
 import { TrustPreview } from './TrustPage';
 import { formatINR, formatRentalDate } from '../lib/marketplaceFormat';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { listingsAPI, bookingsAPI, reviewsAPI } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -15,7 +18,7 @@ import {
     Heart, Share2, MessageCircle, Zap, MessageSquare, Ticket, Loader2,
     ThumbsUp, Send, X, Eye, CreditCard, Lock
 } from 'lucide-react';
-import { format, differenceInCalendarDays } from 'date-fns';
+import { format, isMatch, addDays, parseISO, differenceInCalendarDays } from 'date-fns';
 import AvailabilityCalendar from '../components/listing/AvailabilityCalendar';
 import ImageLightbox from '../components/common/ImageLightbox';
 
@@ -37,15 +40,23 @@ export default function ListingDetailPage() {
     const { isAuthenticated, user } = useAuth();
     const { t } = useLanguage();
     const navigate = useNavigate();
+    const { state } = useLocation();
+    const resultsUrl = state?.resultsUrl?.startsWith('/listings?') ? state.resultsUrl : null;
 
     const [listing, setListing] = useState(null);
     const [loading, setLoading] = useState(true);
     const [reviews, setReviews] = useState([]);
     const [reviewsLoading, setReviewsLoading] = useState(true);
-    const [bookedDates, setBookedDates] = useState([]);
+    const [bookedDates, setBookedDates] = useState(undefined);
     const [imgIdx, setImgIdx] = useState(0);
-    const [startDate, setStartDate] = useState('');
-    const [endDate, setEndDate] = useState('');
+    const [params] = useSearchParams();
+    function initialDate(key) {
+        const date = params.get(key);
+        return date && isMatch(date, 'yyyy-MM-dd') && date >= format(new Date(), 'yyyy-MM-dd') ? date : '';
+    }
+    const [startDate, setStartDate] = useState(() => initialDate('startDate'));
+    const [endDate, setEndDate] = useState(() => initialDate('endDate'));
+    const returnPath = '/listings/' + id + '?' + new URLSearchParams({ startDate, endDate });
     const [couponCode, setCouponCode] = useState('');
     const [appliedCoupon, setAppliedCoupon] = useState(null);
     const [quoteResult, setQuoteResult] = useState(null);
@@ -76,35 +87,50 @@ export default function ListingDetailPage() {
     // Ref to record view only once per session for this listing
     const viewRecordedRef = useRef(false);
 
-    const fetchListingData = useCallback(async () => {
-        try {
-            const [listingRes, reviewsRes, bookedRes] = await Promise.all([
-                listingsAPI.getOne(id),
-                reviewsAPI.getListing(id),
-                bookingsAPI.getBookedDates(id)
-            ]);
-            setListing(listingRes.data.listing);
-            setReviews(reviewsRes.data.reviews);
-            setBookedDates(bookedRes.data.dates);
-        } catch {
-            navigate('/listings');
-        } finally {
-            setLoading(false);
-            setReviewsLoading(false);
-        }
-    }, [id, navigate]);
+    const [reviewsFailed, setReviewsFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const [compact, setCompact] = useState(() => matchMedia('(max-width: 1023px)').matches);
+    const [reviewAttempt, retryReviews] = useState(0);
+    const [dateAttempt, retryDates] = useState(0);
+    const refreshDates = () => retryDates(n => n + 1);
+    const retry = () => setAttempt(value => value + 1);
 
     useEffect(() => {
-        fetchListingData();
-    }, [fetchListingData]);
+        const query = matchMedia('(max-width: 1023px)');
+        const change = () => setCompact(query.matches);
+        query.addEventListener('change', change);
+        return () => query.removeEventListener('change', change);
+    }, []);
 
-    // ── Fix: force scroll to top on mount/id change ──
-    // This is a defensive duplicate of the global <ScrollToTop/> in App.jsx —
-    // kept here so that even if the global one is removed, navigation from
-    // the Home page's featured items still lands at the top of the listing.
     useEffect(() => {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    }, [id]);
+        let active = true;
+        listingsAPI.getOne(id)
+            .then(({ data }) => { if (active) setListing(data.listing); })
+            .catch(() => { if (active) setListing(null); })
+            .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [id, attempt]);
+
+    useEffect(() => {
+        let active = true;
+        reviewsAPI.getListing(id).then(({ data }) => {
+            if (!active) return;
+            setReviews(data.reviews);
+            setReviewsFailed(false);
+        }).catch(() => { if (active) setReviewsFailed(true); })
+            .finally(() => { if (active) setReviewsLoading(false); });
+        return () => { active = false; };
+    }, [id, reviewAttempt]);
+
+    useEffect(() => {
+        if (!isAuthenticated) return;
+        let active = true;
+        bookingsAPI.getBookedDates(id)
+            .then(({ data }) => { if (active) setBookedDates(data.dates); })
+            .catch(() => { if (active) setBookedDates(null); });
+        return () => { active = false; };
+    }, [id, isAuthenticated, dateAttempt]);
 
     // ── Verified view counter ──
     // Call POST /api/listings/:id/view exactly once per browser session per
@@ -206,7 +232,7 @@ export default function ListingDetailPage() {
     };
 
     const totalDays = startDate && endDate
-        ? Math.max(0, differenceInCalendarDays(new Date(endDate), new Date(startDate)))
+        ? Math.max(0, differenceInCalendarDays(parseISO(endDate), parseISO(startDate)))
         : 0;
 
     const checkoutKey = JSON.stringify([user?._id, listing?._id, startDate, endDate, appliedCoupon?.code]);
@@ -257,7 +283,7 @@ export default function ListingDetailPage() {
     };
 
     const watchDates = async () => {
-        if (!isAuthenticated) { navigate('/login'); return; }
+        if (!isAuthenticated) { navigate('/login', { state: { from: returnPath } }); return; }
         try {
             await bookingsAPI.watchAvailability({ listingId: listing._id, startDate, endDate });
             toast.success('Availability alert saved');
@@ -267,7 +293,7 @@ export default function ListingDetailPage() {
     };
 
     const handleBook = async () => {
-        if (!isAuthenticated) { navigate('/login'); return; }
+        if (!isAuthenticated) { navigate('/login', { state: { from: returnPath } }); return; }
         if (!startDate || !endDate) { toast.error('Please select rental dates'); return; }
         if (totalDays < (listing?.availability?.minRentalDays || 1)) {
             toast.error(`Minimum rental is ${listing?.availability?.minRentalDays} day(s)`);
@@ -299,6 +325,7 @@ export default function ListingDetailPage() {
 
             // ── Step 2: initiate Razorpay payment ──
             setBookingPhase('Opening payment…');
+            setSheetOpen(false);
             const paymentResult = await initiatePayment({
                 bookingId: createdBookingId,
                 user,
@@ -348,16 +375,156 @@ export default function ListingDetailPage() {
         </div>
     );
 
-    if (!listing) return null;
+    if (!listing) return <Retry onRetry={retry}>Listing unavailable. <Link to="/listings">Browse rentals</Link></Retry>;
 
     const isOwner = user?._id === listing.owner?._id;
-    const images = listing.images?.length ? listing.images : [{ url: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800', alt: listing.title }];
+    const images = listing.images?.length ? listing.images : [{ url: '', alt: listing.title }];
+
+    const bookingPanel = (
+                    <div className="space-y-6 lg:sticky lg:top-24 ">
+                        <div className="rounded-3xl border border-surface-200 bg-white p-4 shadow-xl shadow-primary-500/10 sm:p-6">
+                            <div className="flex flex-wrap gap-3 items-baseline justify-between mb-8">
+                                <div>
+                                    <span className="text-4xl font-black text-surface-900">{formatINR(listing.pricePerDay)}</span>
+                                    <span className="text-surface-500 font-bold ml-1">/ day</span>
+                                </div>
+                                <div className="text-right">
+                                    <p className="text-[10px] font-black text-primary-600 uppercase tracking-widest">Security Deposit</p>
+                                    <p className="text-sm font-bold text-surface-500 font-mono">{formatINR(listing.securityDeposit)}</p>
+                                </div>
+                            </div>
+
+                            {!isOwner && (
+                                <div className="space-y-6">
+                                    {isAuthenticated && bookedDates === null && <Retry onRetry={refreshDates}>Could not confirm availability.</Retry>}
+                                    <div id="rental-dates" className="grid scroll-mt-28 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                                        <div className="space-y-2">
+                                            <label htmlFor="pickup-date" className="text-sm font-semibold text-surface-800">Pickup date</label>
+                                            <input
+                                                type="date"
+                                                id="pickup-date"
+                                                value={startDate}
+                                                min={format(new Date(), 'yyyy-MM-dd')}
+                                                onChange={(e) => changeRentalDate(setStartDate, e.target.value)}
+                                                className="w-full bg-surface-50 border border-surface-200 rounded-xl px-2 py-3 text-sm font-semibold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label htmlFor="return-date" className="text-sm font-semibold text-surface-800">Return date</label>
+                                            <input
+                                                type="date"
+                                                id="return-date"
+                                                value={endDate}
+                                                min={format(addDays(startDate ? parseISO(startDate) : new Date(), 1), 'yyyy-MM-dd')}
+                                                onChange={(e) => changeRentalDate(setEndDate, e.target.value)}
+                                                className="w-full bg-surface-50 border border-surface-200 rounded-xl px-2 py-3 text-sm font-semibold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Coupon Section */}
+                                    <div className="p-4 bg-primary-50/50 rounded-3xl border border-primary-100/50">
+                                        <label htmlFor="checkout-coupon" className="mb-2 block text-sm font-semibold text-primary-800">Discount code</label>
+                                        <div className="flex gap-2">
+                                            <div className="relative min-w-0 flex-1">
+                                                <Ticket className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-primary-400" />
+                                                <input
+                                                    type="text"
+                                                    id="checkout-coupon"
+                                                    aria-describedby={couponError ? 'checkout-coupon-error' : undefined}
+                                                    value={couponCode}
+                                                    onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError(null); }}
+                                                    placeholder="WELCOME20"
+                                                    disabled={Boolean(appliedCoupon) || validatingCoupon}
+                                                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-primary-200 rounded-xl text-xs font-bold uppercase placeholder:text-surface-300 outline-none focus:ring-2 focus:ring-primary-500"
+                                                />
+                                            </div>
+                                            {!appliedCoupon ? (
+                                                <button
+                                                    onClick={handleApplyCoupon}
+                                                    disabled={validatingCoupon || !couponCode.trim() || !quote || bookingLoading}
+                                                    className="bg-primary-600 text-white px-4 rounded-xl text-[10px] font-black uppercase hover:bg-primary-700 disabled:opacity-50 transition-colors"
+                                                >
+                                                    {validatingCoupon ? 'Checking…' : 'Apply'}
+                                                </button>
+                                            ) : (
+                                                <button onClick={() => { setAppliedCoupon(null); }} className="text-red-500 text-[10px] font-bold underline">Remove</button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {couponError && <p id="checkout-coupon-error" role="alert" className="text-sm text-red-700">{couponError}</p>}
+                                    {checkoutNotice?.key === checkoutKey && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{checkoutNotice.message}</p>}
+                                    {totalDays > 0 ? (
+                                        <section aria-label="Checkout quote" className="space-y-3" aria-busy={isAuthenticated && !quote && !quoteError}>
+                                            <div>
+                                                <h3 className="font-semibold text-surface-950">{listing.title}</h3>
+                                                <p className="text-sm text-surface-700">{formatRentalDate(startDate)} – {formatRentalDate(endDate)} · {totalDays} {totalDays === 1 ? 'day' : 'days'}</p>
+                                            </div>
+                                            {quote ? <PriceSummary pricing={quote.pricing} /> : isAuthenticated ? (
+                                                <div role="status" className="rounded-lg border border-surface-200 p-3 text-sm">
+                                                    <p>{quoteError || 'Checking price and availability…'}</p>
+                                                    {quoteError && (quoteResult.blocked ? <a className="underline" href="#rental-dates">Edit rental dates</a>
+                                                        : <button type="button" className="underline" onClick={() => refreshQuote(value => value + 1)}>Retry quote</button>)}
+                                                </div>
+                                            ) : <p className="text-sm text-surface-700">Sign in to check availability and see your total.</p>}
+                                        </section>
+                                    ) : <p className="text-sm text-surface-700">Choose pickup and return dates to see your quote.</p>}
+                                    {startDate && endDate && totalDays === 0 && <p className="text-sm text-red-700" role="status">Return date must be after pickup.</p>}
+                                    {startDate && endDate && totalDays > 0 && (
+                                        <button type="button" onClick={watchDates} className="block mx-auto mb-3 text-sm underline">Notify me when these dates become available</button>
+                                    )}
+
+                                    <button
+                                        onClick={handleBook}
+                                        disabled={bookingLoading || !listing.availability?.isAvailable || (isAuthenticated && (!bookedDates || !quote || validatingCoupon))}
+                                        className="w-full bg-primary-600 text-white py-5 rounded-[2rem] font-black text-xl flex items-center justify-center gap-3 hover:bg-primary-700 transition-all shadow-2xl shadow-primary-500/40 disabled:opacity-50 group"
+                                    >
+                                        {bookingLoading ? (
+                                            <Loader2 className="w-6 h-6 animate-spin" />
+                                        ) : (
+                                            <Zap className="w-6 h-6 group-hover:scale-110 transition-transform" />
+                                        )}
+                                        {bookingLoading ? (bookingPhase || 'Processing…') : isAuthenticated ? (quote ? 'Pay ' + formatINR(quote.pricing.totalAmount) : 'Reserve and pay') : 'Sign in to reserve'}
+                                    </button>
+
+                                    {/* Secure-payment hint shown above the existing "won't be charged yet" line */}
+                                    <div className="flex items-center justify-center gap-1.5 text-[10px] text-surface-500 font-bold">
+                                        <Lock className="w-3 h-3 text-emerald-500" />
+                                        <span>Checkout with Razorpay</span>
+                                        <CreditCard className="w-3 h-3 text-primary-500" />
+                                    </div>
+
+                                    <p className="text-[10px] text-surface-400 font-bold text-center">A booking will be created and you'll be asked to complete the payment. You can also pay later from the Bookings page.</p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Handover guidance */}
+                        <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-3xl flex items-center gap-4">
+                            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center shadow-sm text-emerald-600 border border-emerald-100">
+                                <Shield className="w-6 h-6" />
+                            </div>
+                            <div>
+                                <p className="text-xs font-black text-emerald-900 uppercase tracking-tight">Pickup and return</p>
+                                <p className="text-[10px] font-bold text-emerald-700">Record the item’s condition at handover and keep your booking details available.</p>
+                            </div>
+                        </div>
+                    </div>
+    );
 
     return (
-        <div className="min-h-screen py-8 px-4 max-w-7xl mx-auto">
+        <div className="min-h-screen pt-3 px-4 pb-28 lg:pb-8 max-w-7xl mx-auto">
+            <Link className="back-results" to={resultsUrl || '/listings'} onClick={event => {
+                if (!resultsUrl || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                navigate(-1);
+            }}>
+                <span aria-hidden="true">←</span> {resultsUrl ? 'Back to results' : 'Browse rentals'}
+            </Link>
             <div className="grid lg:grid-cols-3 gap-12">
                 {/* Left side: Content */}
-                <div className="lg:col-span-2 space-y-10">
+                <div className="min-w-0 lg:col-span-2 space-y-10">
                     {/* Gallery */}
                     {/*
                       Image container — clean, aspect-ratio-based layout.
@@ -374,10 +541,15 @@ export default function ListingDetailPage() {
                     <div
                         className="relative rounded-[2rem] overflow-hidden bg-white aspect-[4/3] shadow-xl shadow-primary-500/10 border border-surface-100 cursor-zoom-in group"
                         onClick={() => openLightbox(imgIdx)}
+                        tabIndex={0}
+                        onKeyDown={event => {
+                            if (event.currentTarget === event.target && event.key === 'Enter') openLightbox(imgIdx);
+                        }}
+                        aria-label="Enlarge listing photograph"
                         title="Click to view fullscreen"
                     >
                         <div className="absolute inset-0 p-2 sm:p-4">
-                            <img
+                            <ListingImage
                                 src={getDetailUrl(images[imgIdx]?.url)}
                                 alt={images[imgIdx]?.alt || listing.title}
                                 className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.02]"
@@ -428,7 +600,7 @@ export default function ListingDetailPage() {
                                     onClick={() => setImgIdx(i)}
                                     className={`flex-shrink-0 w-20 h-20 rounded-2xl overflow-hidden border-2 transition-all ${i === imgIdx ? 'border-primary-500 scale-105 shadow-md' : 'border-transparent opacity-70 hover:opacity-100'}`}
                                 >
-                                    <img
+                                    <ListingImage
                                         src={getGalleryUrl(img.url)}
                                         alt={img.alt || `Image ${i + 1}`}
                                         className="w-full h-full object-cover"
@@ -456,7 +628,7 @@ export default function ListingDetailPage() {
                                 )}
                             </div>
                             <h1 className="text-4xl md:text-5xl font-black text-surface-900 tracking-tight mb-4">{listing.title}</h1>
-                            <div className="flex items-center gap-6">
+                            <div className="flex flex-wrap items-center gap-3 sm:gap-6">
                                 <StarRating rating={listing.rating?.average || 0} count={listing.rating?.count || 0} />
                                 <span className="flex items-center gap-2 text-sm text-surface-500 font-bold">
                                     <MapPin className="w-4 h-4 text-primary-500" /> {listing.location?.city}, {listing.location?.state}
@@ -466,17 +638,17 @@ export default function ListingDetailPage() {
 
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                             {[
-                                { icon: Tag, label: 'Condition', val: listing.condition, color: 'text-blue-600' },
-                                { icon: Package, label: 'Rentals', val: `${listing.totalRentals}+`, color: 'text-amber-600' },
-                                { icon: Eye, label: 'Views', val: (listing.views || 0).toLocaleString(), color: 'text-pink-600' },
-                                { icon: Clock, label: 'Min. Rent', val: `${listing.availability?.minRentalDays} Days`, color: 'text-purple-600' },
+                                { icon: Tag, label: 'Condition', val: listing.condition },
+                                { icon: Package, label: 'Rentals', val: listing.totalRentals ?? 0 },
+                                { icon: Eye, label: 'Views', val: (listing.views || 0).toLocaleString() },
+                                { icon: Clock, label: 'Min. Rent', val: (listing.availability?.minRentalDays || 1) + (listing.availability?.minRentalDays > 1 ? ' days' : ' day') },
                             ].map((item, i) => (
                                 <div key={i} className="bg-white p-4 rounded-2xl border border-surface-100 flex flex-col gap-1 shadow-sm">
                                     <div className="flex items-center gap-2 text-surface-400">
                                         <item.icon className="w-4 h-4" />
                                         <span className="text-[10px] font-black uppercase tracking-widest">{item.label}</span>
                                     </div>
-                                    <span className={`text-sm font-black ${item.color}`}>{item.val}</span>
+                                    <span className={`text-sm font-bold text-surface-950`}>{item.val}</span>
                                 </div>
                             ))}
                         </div>
@@ -484,7 +656,7 @@ export default function ListingDetailPage() {
                         {/* Guarantee strip moved below to balance the layout */}
                         <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-4 py-2 rounded-2xl border border-emerald-100 w-fit">
                             <Shield className="w-4 h-4" />
-                            RentoQuick Protection — Guaranteed
+                            Pickup and return — Guaranteed
                         </div>
 
                         <div className="pt-6 border-t border-surface-100">
@@ -499,7 +671,11 @@ export default function ListingDetailPage() {
                             <Calendar className="w-6 h-6 text-primary-500" /> Availability Calendar
                         </h2>
                         <div className="max-w-md">
-                            <AvailabilityCalendar bookedDates={bookedDates} />
+                            {isAuthenticated ? (bookedDates ? <AvailabilityCalendar bookedDates={bookedDates} /> : bookedDates === null ? <Retry onRetry={refreshDates}>Availability unavailable.</Retry> : <p role="status">Checking dates…</p>) : (
+                                <Link className="text-primary-500 underline" to="/login" state={{ from: returnPath }}>
+                                    Sign in to see reserved dates
+                                </Link>
+                            )}
                         </div>
                     </div>
 
@@ -507,8 +683,8 @@ export default function ListingDetailPage() {
                     <div className="bg-gradient-to-br from-surface-900 to-black rounded-[2rem] p-8 text-white relative overflow-hidden group">
                         <div className="absolute top-0 right-0 w-64 h-64 bg-primary-500/10 rounded-full blur-3xl -mr-32 -mt-32" />
                         <div className="relative z-10">
-                            <h2 className="text-lg font-bold mb-6 text-primary-400 tracking-widest uppercase">Trusted Owner</h2>
-                            <div className="flex items-center gap-6">
+                            <h2 className="text-lg font-bold mb-6 text-primary-200 tracking-widest uppercase">Owner</h2>
+                            <div className="flex flex-wrap items-center gap-3 sm:gap-6">
                                 <div className="w-20 h-20 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/20 flex items-center justify-center text-3xl font-black shadow-2xl">
                                     {listing.owner?.name?.[0]?.toUpperCase()}
                                 </div>
@@ -527,9 +703,6 @@ export default function ListingDetailPage() {
                                                 <Shield className="w-3.5 h-3.5" /> Identity Verified
                                             </span>
                                         )}
-                                        <span className="flex items-center gap-1.5 bg-amber-500/20 text-amber-300 px-3 py-1 rounded-full text-[10px] font-black uppercase border border-amber-500/30">
-                                            <Star className="w-3.5 h-3.5 fill-current" /> Top Rated
-                                        </span>
                                     </div>
                                 </div>
                                 {!isOwner && (
@@ -546,11 +719,11 @@ export default function ListingDetailPage() {
                         <div className="flex items-center justify-between mb-8">
                             <h2 className="text-2xl font-black text-surface-900">What Renters Say</h2>
                             <div className="flex items-center gap-2">
-                                <span className="text-4xl font-black text-surface-900">{listing.rating?.average || 0}</span>
+                                <span className="text-2xl xl:text-3xl font-bold text-surface-900">{listing.rating?.average || 0}</span>
                                 <StarRating rating={listing.rating?.average || 0} count={listing.rating?.count || 0} />
                             </div>
                         </div>
-                        {reviewsLoading ? (
+                        {reviewsFailed ? <Retry onRetry={() => retryReviews(n => n + 1)}>Reviews unavailable.</Retry> : reviewsLoading ? (
                             <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-primary-500" /></div>
                         ) : reviews.length === 0 ? (
                             <div className="bg-surface-50 rounded-3xl p-12 text-center border-2 border-dashed border-surface-200">
@@ -703,136 +876,16 @@ export default function ListingDetailPage() {
                 </div>
 
                 {/* Right side: Sticky Booking Card */}
-                <div className="lg:col-span-1">
-                    <div className="space-y-6 lg:sticky lg:top-32">
-                        <div className="rounded-3xl border border-surface-200 bg-white p-4 shadow-xl shadow-primary-500/10 sm:p-6">
-                            <div className="flex items-baseline justify-between mb-8">
-                                <div>
-                                    <span className="text-4xl font-black text-surface-900">{formatINR(listing.pricePerDay)}</span>
-                                    <span className="text-surface-500 font-bold ml-1">/ day</span>
-                                </div>
-                                <div className="text-right">
-                                    <p className="text-[10px] font-black text-primary-600 uppercase tracking-widest">Security Deposit</p>
-                                    <p className="text-sm font-bold text-surface-500 font-mono">{formatINR(listing.securityDeposit)}</p>
-                                </div>
-                            </div>
-
-                            {!isOwner && (
-                                <div className="space-y-6">
-                                    <div id="rental-dates" className="grid scroll-mt-28 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                                        <div className="space-y-2">
-                                            <label htmlFor="pickup-date" className="text-sm font-semibold text-surface-800">Pickup date</label>
-                                            <input
-                                                type="date"
-                                                id="pickup-date"
-                                                value={startDate}
-                                                min={format(new Date(), 'yyyy-MM-dd')}
-                                                onChange={(e) => changeRentalDate(setStartDate, e.target.value)}
-                                                className="w-full bg-surface-50 border border-surface-200 rounded-xl px-2 py-3 text-sm font-semibold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label htmlFor="return-date" className="text-sm font-semibold text-surface-800">Return date</label>
-                                            <input
-                                                type="date"
-                                                id="return-date"
-                                                value={endDate}
-                                                min={startDate || format(new Date(), 'yyyy-MM-dd')}
-                                                onChange={(e) => changeRentalDate(setEndDate, e.target.value)}
-                                                className="w-full bg-surface-50 border border-surface-200 rounded-xl px-2 py-3 text-sm font-semibold focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    {/* Coupon Section */}
-                                    <div className="p-4 bg-primary-50/50 rounded-3xl border border-primary-100/50">
-                                        <label htmlFor="checkout-coupon" className="mb-2 block text-sm font-semibold text-primary-800">Discount code</label>
-                                        <div className="flex gap-2">
-                                            <div className="relative flex-1">
-                                                <Ticket className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-primary-400" />
-                                                <input
-                                                    type="text"
-                                                    id="checkout-coupon"
-                                                    aria-describedby={couponError ? 'checkout-coupon-error' : undefined}
-                                                    value={couponCode}
-                                                    onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError(null); }}
-                                                    placeholder="WELCOME20"
-                                                    disabled={Boolean(appliedCoupon) || validatingCoupon}
-                                                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-primary-200 rounded-xl text-xs font-bold uppercase placeholder:text-surface-300 outline-none focus:ring-2 focus:ring-primary-500"
-                                                />
-                                            </div>
-                                            {!appliedCoupon ? (
-                                                <button
-                                                    onClick={handleApplyCoupon}
-                                                    disabled={validatingCoupon || !couponCode.trim() || !quote || bookingLoading}
-                                                    className="bg-primary-600 text-white px-4 rounded-xl text-[10px] font-black uppercase hover:bg-primary-700 disabled:opacity-50 transition-colors"
-                                                >
-                                                    {validatingCoupon ? 'Checking…' : 'Apply'}
-                                                </button>
-                                            ) : (
-                                                <button onClick={() => { setAppliedCoupon(null); }} className="text-red-500 text-[10px] font-bold underline">Remove</button>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {couponError && <p id="checkout-coupon-error" role="alert" className="text-sm text-red-700">{couponError}</p>}
-                                    {checkoutNotice?.key === checkoutKey && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{checkoutNotice.message}</p>}
-                                    {totalDays > 0 ? (
-                                        <section aria-label="Checkout quote" className="space-y-3" aria-busy={isAuthenticated && !quote && !quoteError}>
-                                            <div>
-                                                <h3 className="font-semibold text-surface-950">{listing.title}</h3>
-                                                <p className="text-sm text-surface-700">{formatRentalDate(startDate)} – {formatRentalDate(endDate)} · {totalDays} {totalDays === 1 ? 'day' : 'days'}</p>
-                                            </div>
-                                            {quote ? <PriceSummary pricing={quote.pricing} /> : isAuthenticated ? (
-                                                <div role="status" className="rounded-lg border border-surface-200 p-3 text-sm">
-                                                    <p>{quoteError || 'Checking price and availability…'}</p>
-                                                    {quoteError && (quoteResult.blocked ? <a className="underline" href="#rental-dates">Edit rental dates</a>
-                                                        : <button type="button" className="underline" onClick={() => refreshQuote(value => value + 1)}>Retry quote</button>)}
-                                                </div>
-                                            ) : <p className="text-sm text-surface-700">Sign in to check availability and see your total.</p>}
-                                        </section>
-                                    ) : <p className="text-sm text-surface-700">Choose pickup and return dates to see your quote.</p>}
-                                    {startDate && endDate && totalDays === 0 && <p className="text-sm text-red-700" role="status">Return date must be after pickup.</p>}
-                                    {startDate && endDate && totalDays > 0 && (
-                                        <button type="button" onClick={watchDates} className="block mx-auto mb-3 text-sm underline">Notify me when these dates become available</button>
-                                    )}
-
-                                    <button
-                                        onClick={handleBook}
-                                        disabled={bookingLoading || !listing.availability?.isAvailable || (isAuthenticated && (!quote || validatingCoupon))}
-                                        className="w-full bg-primary-600 text-white py-5 rounded-[2rem] font-black text-xl flex items-center justify-center gap-3 hover:bg-primary-700 transition-all shadow-2xl shadow-primary-500/40 disabled:opacity-50 group"
-                                    >
-                                        {bookingLoading ? (
-                                            <Loader2 className="w-6 h-6 animate-spin" />
-                                        ) : (
-                                            <Zap className="w-6 h-6 group-hover:scale-110 transition-transform" />
-                                        )}
-                                        {bookingLoading ? (bookingPhase || 'Processing…') : isAuthenticated ? 'Reserve and pay' : 'Sign in to reserve'}
-                                    </button>
-
-                                    {/* Secure-payment hint shown above the existing "won't be charged yet" line */}
-                                    <div className="flex items-center justify-center gap-1.5 text-[10px] text-surface-500 font-bold">
-                                        <Lock className="w-3 h-3 text-emerald-500" />
-                                        <span>Secured by Razorpay · 256-bit encryption</span>
-                                        <CreditCard className="w-3 h-3 text-primary-500" />
-                                    </div>
-
-                                    <p className="text-[10px] text-surface-400 font-bold text-center">A booking will be created and you'll be asked to complete the payment. You can also pay later from the Bookings page.</p>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Guarantee Card */}
-                        <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-3xl flex items-center gap-4">
-                            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center shadow-sm text-emerald-600 border border-emerald-100">
-                                <Shield className="w-6 h-6" />
-                            </div>
-                            <div>
-                                <p className="text-xs font-black text-emerald-900 uppercase tracking-tight">RentoQuick Protection</p>
-                                <p className="text-[10px] font-bold text-emerald-700">Get what you see or your money back. 100% Guaranteed.</p>
-                            </div>
-                        </div>
-                    </div>
+                <div className="min-w-0 lg:col-span-1">
+                    {compact && !isOwner ? (
+                        <Panel title="Your rental" className="booking-sheet" open={sheetOpen} onOpenChange={setSheetOpen}
+                            trigger={<button className="mobile-quote">
+                                <strong>{quote ? formatINR(quote.pricing.totalAmount) + ' total' : formatINR(listing.pricePerDay) + ' / day'}</strong>
+                                <span className="btn-primary px-4 py-3">{quote ? 'Review price' : 'Choose dates'}</span>
+                            </button>}>
+                            {bookingPanel}
+                        </Panel>
+                    ) : bookingPanel}
                 </div>
             </div>
 

@@ -270,7 +270,7 @@ export default function EditListingPage() {
                     ))}
                 </div>
 
-                <div className="glass rounded-3xl p-8 border-white/50 shadow-xl">
+                <div className="glass rounded-3xl p-4 sm:p-8 border-white/50 shadow-xl">
                     {/* Step 0: Basic Info */}
                     {step === 0 && (
                         <div className="space-y-5">

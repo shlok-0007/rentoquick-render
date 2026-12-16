@@ -52,7 +52,7 @@ exports.verifyQR = async (req, res, next) => {
             });
         }
 
-        const result = await verifyHandoverQR(qrToken, req.user._id);
+        const result = await verifyHandoverQR(qrToken, req.user._id, req.body.bookingId);
 
         if (!result.success) {
             return res.status(400).json({

@@ -105,7 +105,7 @@ async function generateHandoverQR(bookingId, requesterId) {
  * @param {string} scannerId   — the user scanning the QR (must be the renter)
  * @returns {Promise<{ success: boolean, booking?: Object, error?: string }>}
  */
-async function verifyHandoverQR(qrToken, scannerId) {
+async function verifyHandoverQR(qrToken, scannerId, expectedBookingId) {
     if (!qrToken || !scannerId) {
         return { success: false, error: 'QR token and scanner ID are required.' };
     }
@@ -133,6 +133,10 @@ async function verifyHandoverQR(qrToken, scannerId) {
     // Only the renter can confirm receipt
     if (decoded.renterId !== scannerId.toString()) {
         return { success: false, error: 'Only the renter can confirm item receipt via QR scan.' };
+    }
+
+    if (expectedBookingId !== undefined && decoded.bookingId !== expectedBookingId) {
+        return { success: false, error: 'This pickup code belongs to another booking.' };
     }
 
     // Fetch and update booking

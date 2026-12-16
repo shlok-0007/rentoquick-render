@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { bookingsAPI } from '../api';
 import { BookingCardSkeleton } from '../components/common/Skeleton';
 import BookingCard from '../components/bookings/BookingCard';
-import toast from 'react-hot-toast';
+import Retry from '../components/ui/Retry';
 import {
     BookOpen, Package
 } from 'lucide-react';
@@ -11,13 +11,20 @@ import {
 const STATUS_TABS = ['all', 'pending', 'confirmed', 'active', 'completed', 'cancelled'];
 
 export default function BookingsPage() {
-    const [tab, setTab] = useState('my');
-    const [statusFilter, setStatusFilter] = useState('all');
+    const [query, setQuery] = useSearchParams();
+    const tab = query.get('role') === 'received' ? 'received' : 'my';
+    const statusFilter = STATUS_TABS.includes(query.get('status')) ? query.get('status') : 'all';
+    const page = Math.max(1, parseInt(query.get('page'), 10) || 1);
+    const [attempt, setAttempt] = useState(0);
+    const [error, setError] = useState(false);
+    const refresh = () => setAttempt(current => current + 1);
     const [myBookings, setMyBookings] = useState([]);
     const [receivedBookings, setReceivedBookings] = useState([]);
-    const [page, setPage] = useState(1);
+
     const [hasNext, setHasNext] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const requestKey = [tab, statusFilter, page, attempt].join(':');
+    const [resolved, setResolved] = useState('');
+    const loading = resolved !== requestKey;
 
     useEffect(() => {
         const params = { page, ...(statusFilter !== 'all' && { status: statusFilter }) };
@@ -26,15 +33,16 @@ export default function BookingsPage() {
         fetcher
             .then(res => {
                 if (!current) return;
+                setError(false);
                 setHasNext(res.data.pagination?.hasNext || false);
                 const bookings = res.data.bookings || [];
                 if (tab === 'my') setMyBookings(bookings);
                 else setReceivedBookings(bookings);
             })
-            .catch(() => toast.error('Failed to load bookings'))
-            .finally(() => { if (current) setLoading(false); });
+            .catch(() => { if (current) setError(true); })
+            .finally(() => { if (current) setResolved(requestKey); });
         return () => { current = false; };
-    }, [tab, statusFilter, page]);
+    }, [tab, statusFilter, page, requestKey]);
 
     const handleStatusUpdate = (id, newStatus) => {
         const setter = tab === 'my' ? setMyBookings : setReceivedBookings;
@@ -49,30 +57,39 @@ export default function BookingsPage() {
                 <div className="flex items-center justify-between mb-8">
                     <div>
                         <h1 className="font-display text-3xl font-bold text-surface-950">Bookings</h1>
-                        <p className="text-surface-800 text-sm mt-1 font-medium">{bookings.length} booking{bookings.length !== 1 ? 's' : ''}</p>
+                        <p role="status" className="text-surface-800 text-sm mt-1 font-medium">
+                            {loading ? 'Loading bookings…' : error ? '' : bookings.length + (bookings.length === 1 ? ' booking' : ' bookings') + (hasNext || page > 1 ? ' on this page' : '')}
+                        </p>
                     </div>
                 </div>
 
                 {/* Main tabs */}
-                <div className="flex gap-2 mb-6 glass rounded-xl p-1.5 w-fit border-white/50 shadow-sm bg-white/40">
+                <div className="booking-roles" role="group" aria-label="Booking role">
                     {['my', 'received'].map((t) => (
                         <button
-                            key={t}
-                            onClick={() => { if (tab !== t || statusFilter !== 'all' || page !== 1) setLoading(true); setTab(t); setStatusFilter('all'); setPage(1); }}
+                            key={t} aria-pressed={tab === t}
+                            onClick={() => setQuery({ role: t })}
                             className={`px-5 py-2 rounded-lg text-sm font-bold transition-all ${tab === t ? 'bg-primary-500 text-white shadow-md shadow-primary-500/20' : 'text-surface-700 hover:text-primary-500'}`}
                         >
-                            {t === 'my' ? '📦 My Rentals' : '🏠 Received'}
+                            {t === 'my' ? 'Renting' : 'Hosting'}
                         </button>
                     ))}
                 </div>
 
                 {/* Status filter */}
-                <div className="flex flex-wrap gap-2 mb-6">
+                <div className="mb-6 flex items-center gap-3 sm:hidden">
+                    <label htmlFor="booking-status">Status</label>
+                    <select id="booking-status" className="input-dark flex-1 min-h-11 px-3 capitalize"
+                        value={statusFilter} onChange={event => setQuery({ role: tab, status: event.target.value })}>
+                        {STATUS_TABS.map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
+                    </select>
+                </div>
+                <div className="hidden sm:flex flex-wrap gap-2 mb-6">
                     {STATUS_TABS.map(s => (
                         <button
-                            key={s}
-                            onClick={() => { if (statusFilter !== s || page !== 1) setLoading(true); setStatusFilter(s); setPage(1); }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all border-2 ${statusFilter === s ? 'bg-primary-500/10 text-primary-900 border-primary-500/20 shadow-sm' : 'glass text-surface-700 border-white/50 hover:bg-white/60'
+                            key={s} aria-pressed={statusFilter === s}
+                            onClick={() => setQuery({ role: tab, status: s })}
+                            className={`min-h-11 px-3 py-1.5 rounded-lg text-sm font-bold capitalize transition-all border-2 ${statusFilter === s ? 'bg-primary-500/10 text-primary-900 border-primary-500/20 shadow-sm' : 'glass text-surface-700 border-white/50 hover:bg-white/60'
                                 }`}
                         >
                             {s === 'all' ? 'All' : s}
@@ -81,9 +98,16 @@ export default function BookingsPage() {
                 </div>
 
                 {/* Booking list */}
-                {loading ? (
+                {error && !loading ? <Retry onRetry={refresh}>Bookings could not load.</Retry> : loading ? (
                     <div className="space-y-4">
                         {Array(3).fill(0).map((_, i) => <BookingCardSkeleton key={i} />)}
+                    </div>
+                ) : bookings.length === 0 && (statusFilter !== 'all' || page > 1) ? (
+                    <div className="text-center py-12 glass rounded-3xl">
+                        <h2 className="text-xl font-bold mb-5">{page > 1 ? 'No bookings on this page' : 'No ' + statusFilter + ' bookings'}</h2>
+                        <button className="btn-primary" onClick={() => setQuery({ role: tab })}>
+                            Show all {tab === 'my' ? 'rental' : 'hosting'} bookings
+                        </button>
                     </div>
                 ) : bookings.length === 0 ? (
                     <div className="text-center py-20 glass rounded-3xl border-white/50 shadow-xl">
@@ -99,23 +123,15 @@ export default function BookingsPage() {
                 ) : (
                     <div className="space-y-4">
                         {bookings.map(b => (
-                            <BookingCard key={b._id} booking={b} onStatusUpdate={handleStatusUpdate} isOwner={tab === 'received'} onUpdate={() => {
-                                const params = { page, ...(statusFilter !== 'all' && { status: statusFilter }) };
-                                const fetcher = tab === 'my' ? bookingsAPI.getMy(params) : bookingsAPI.getReceived(params);
-                                fetcher.then(res => {
-                                    const bks = res.data.bookings || [];
-                                    if (tab === 'my') setMyBookings(bks);
-                                    else setReceivedBookings(bks);
-                                });
-                            }} />
+                            <BookingCard key={b._id} booking={b} onStatusUpdate={handleStatusUpdate} isOwner={tab === 'received'} onUpdate={refresh} />
                         ))}
                     </div>
                 )}
                 {(page > 1 || hasNext) && (
                     <nav aria-label="Booking pages" className="flex justify-center gap-4 mt-6">
-                        <button disabled={loading || page === 1} onClick={() => { setLoading(true); setPage(page - 1); }}>Previous</button>
+                        <button disabled={loading || page === 1} onClick={() => { setQuery({ role: tab, status: statusFilter, page: page - 1 }); }}>Previous</button>
                         <span>Page {page}</span>
-                        <button disabled={loading || !hasNext} onClick={() => { setLoading(true); setPage(page + 1); }}>Next</button>
+                        <button disabled={loading || !hasNext} onClick={() => { setQuery({ role: tab, status: statusFilter, page: page + 1 }); }}>Next</button>
                     </nav>
                 )}
             </div>

@@ -1,3 +1,7 @@
+import WorkspaceNav from './WorkspaceNav';
+import { useEffect } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Compass, Heart, PlusCircle, CalendarDays, User } from 'lucide-react';
 import { Component } from 'react';
 import Navbar from './Navbar';
 import Footer from './Footer';
@@ -37,16 +41,65 @@ class ErrorBoundary extends Component {
     }
 }
 
+const shortcuts = [
+    ['/listings', Compass, 'Explore'], ['/wishlist', Heart, 'Saved'],
+    ['/listings/new', PlusCircle, 'List'], ['/bookings', CalendarDays, 'Bookings'],
+    ['/profile', User, 'Profile'],
+];
+
 export default function Layout({ children }) {
+    const { pathname } = useLocation();
+    useEffect(() => {
+        if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const seen = new WeakSet();
+        const observer = new IntersectionObserver(entries => {
+            entries.filter(entry => entry.isIntersecting).forEach(({ target }, index) => {
+                target.style.setProperty('--stagger', Math.min(index, 3) * 35 + 'ms');
+                target.classList.add('reveal-card');
+                observer.unobserve(target);
+            });
+        });
+        const selector = '.catalog-card, .rental-guide, .category-grid a';
+        function watch(node) {
+            if (seen.has(node)) return;
+            seen.add(node);
+            observer.observe(node);
+        }
+        const main = document.getElementById('main');
+        main.querySelectorAll(selector).forEach(watch);
+        const changes = new MutationObserver(records => {
+            for (const record of records) {
+                for (const node of record.addedNodes) {
+                    if (!(node instanceof Element)) continue;
+                    if (node.matches(selector)) watch(node);
+                    node.querySelectorAll(selector).forEach(watch);
+                }
+            }
+        });
+        changes.observe(main, { childList: true, subtree: true });
+        return () => { changes.disconnect(); observer.disconnect(); };
+    }, [pathname]);
+    const focused = /^\/(messages|assistant|bookings|listings\/[^/]+)/.test(pathname);
     return (
-        <div className="min-h-screen flex flex-col">
+        <div className={focused ? "min-h-screen flex flex-col" : "market-shell min-h-screen flex flex-col"}>
+            <a className="skip" href="#main">Skip to content</a>
             <Navbar />
-            <main className="flex-1 pt-16">
+            <main className="flex-1 pt-16" id="main" tabIndex={-1} key={pathname}>
+                <WorkspaceNav pathname={pathname} />
                 <ErrorBoundary>
                     {children}
                 </ErrorBoundary>
             </main>
-            <Footer />
+            {!focused && <>
+                <Footer />
+                <nav className="mobile-dock lg:hidden" aria-label="Shortcuts">
+                    {shortcuts.map(([to, Icon, label]) => (
+                        <NavLink key={to} to={to} end>
+                            <Icon size={21} aria-hidden="true" />{label}
+                        </NavLink>
+                    ))}
+                </nav>
+            </>}
         </div>
     );
 }

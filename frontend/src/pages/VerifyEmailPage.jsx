@@ -1,3 +1,4 @@
+import { returnPath } from '../lib/returnPath';
 import { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
@@ -39,7 +40,7 @@ export default function VerifyEmailPage() {
             setLoading(true);
             await verifyEmail(email.trim(), fullOtp);
             toast.success(t('verifyEmail.verified'));
-            navigate('/');
+            navigate(returnPath(location.state?.from), { replace: true });
         } catch (err) {
             if (err.response?.status === 404 && err.response.data?.message === 'User not found') {
                 setAccountMissing(true);
@@ -77,10 +78,7 @@ export default function VerifyEmailPage() {
 
     return (
         <div className="min-h-screen flex items-center justify-center px-4 py-20 bg-surface-50">
-            <div className="absolute inset-0 -z-10 overflow-hidden">
-                <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary-500/10 rounded-full blur-3xl animate-pulse-glow" />
-                <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-primary-300/10 rounded-full blur-3xl animate-pulse-glow" style={{ animationDelay: '2s' }} />
-            </div>
+
 
             <div className="w-full max-w-md text-center">
                 <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-white shadow-xl shadow-primary-500/10 border border-surface-100 mb-8">
@@ -92,7 +90,7 @@ export default function VerifyEmailPage() {
                     {t(emailSent ? 'verifyEmail.sent' : 'verifyEmail.requestCode')}
                 </p>
 
-                <div className="bg-white rounded-[2.5rem] p-8 border border-surface-100 shadow-2xl">
+                <div className="bg-white rounded-2xl p-6 sm:p-8 border border-surface-200 shadow-sm">
                     <form onSubmit={handleSubmit} className="space-y-8">
                         <label className="block text-left mb-3">
                             {t('verifyEmail.email')}
@@ -109,7 +107,7 @@ export default function VerifyEmailPage() {
                         {accountMissing && (
                             <div className="text-left text-sm text-surface-700">
                                 <p role="alert">{t('verifyEmail.accountMissing')}</p>
-                                <Link to="/register" className="font-bold text-primary-700 underline">
+                                <Link to="/register" state={{ from: location.state?.from }} className="font-bold text-primary-700 underline">
                                     {t('verifyEmail.register')}
                                 </Link>
                             </div>
@@ -141,7 +139,7 @@ export default function VerifyEmailPage() {
                             {t('verifyEmail.resend')} {timer > 0 && `(${timer}s)`}
                         </button>
 
-                        <Link to="/login" className="text-sm font-bold text-surface-500 hover:underline">
+                        <Link to="/login" state={{ from: location.state?.from }} className="text-sm font-bold text-surface-500 hover:underline">
                             {t('verifyEmail.login')}
                         </Link>
                     </div>

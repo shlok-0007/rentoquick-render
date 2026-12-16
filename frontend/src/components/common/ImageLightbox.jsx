@@ -1,4 +1,5 @@
-import { useEffect, useCallback, useRef } from 'react';
+import ListingImage from './ListingImage';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import { X, ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react';
 
 /**
@@ -16,6 +17,7 @@ import { X, ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react';
  *   onIndex   — (newIndex: number) => void
  */
 export default function ImageLightbox({ images, index, onClose, onIndex }) {
+    const [zoom, setZoom] = useState(false);
     const closeButton = useRef(null);
     const dialog = useRef(null);
     useEffect(() => {
@@ -28,11 +30,13 @@ export default function ImageLightbox({ images, index, onClose, onIndex }) {
 
     const goPrev = useCallback(() => {
         if (total <= 1) return;
+        setZoom(false);
         onIndex((index - 1 + total) % total);
     }, [index, total, onIndex]);
 
     const goNext = useCallback(() => {
         if (total <= 1) return;
+        setZoom(false);
         onIndex((index + 1) % total);
     }, [index, total, onIndex]);
 
@@ -99,13 +103,13 @@ export default function ImageLightbox({ images, index, onClose, onIndex }) {
 
             {/* Image */}
             <div
-                className="max-w-[92vw] max-h-[88vh] flex items-center justify-center"
+                className="max-w-[92vw] max-h-[78vh] overflow-auto"
                 onClick={(e) => e.stopPropagation()}
             >
-                <img
+                <ListingImage
                     src={current.url}
                     alt={current.alt || 'Product image'}
-                    className="max-w-full max-h-[88vh] object-contain rounded-lg shadow-2xl"
+                    className={zoom ? "max-w-none w-[165vw] cursor-zoom-out" : "max-w-full max-h-[78vh] object-contain cursor-zoom-in"} onClick={() => setZoom(!zoom)}
                 />
             </div>
 
@@ -121,10 +125,10 @@ export default function ImageLightbox({ images, index, onClose, onIndex }) {
             )}
 
             {/* Hint */}
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2 text-white/60 text-xs font-medium">
-                <ZoomIn className="w-3.5 h-3.5" />
-                <span>Click outside or press Esc to close • Use arrow keys to navigate</span>
-            </div>
+            <button className="absolute bottom-4 flex items-center gap-2 rounded-full bg-black text-white px-5 py-3"
+                aria-pressed={zoom} onClick={event => { event.stopPropagation(); setZoom(!zoom); }}>
+                <ZoomIn size={18} />{zoom ? 'Reset zoom' : 'Zoom in'}
+            </button>
         </div>
     );
 }

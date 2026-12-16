@@ -1,5 +1,6 @@
+import { returnPath } from '../lib/returnPath';
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { GoogleLogin } from '@react-oauth/google';
@@ -23,6 +24,7 @@ export default function RegisterPage() {
     const { register, googleLogin } = useAuth();
     const { t } = useLanguage();
     const navigate = useNavigate();
+    const { state } = useLocation();
     const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '', phone: '', referralCode: '' });
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -80,12 +82,12 @@ export default function RegisterPage() {
             }
             // Clear stored referral code after use
             localStorage.removeItem('rq_referral_code');
-            navigate('/verify-email', { state: { email, emailSent } });
+            navigate('/verify-email', { state: { from: state?.from, email, emailSent } });
         } catch (err) {
             const { data, status } = err.response || {};
             if (data?.needsVerification) {
                 toast.error(t('accountRecovery.pending'));
-                navigate('/verify-email', { state: { email: form.email, emailSent: false } });
+                navigate('/verify-email', { state: { from: state?.from, email: form.email, emailSent: false } });
             } else if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
                 toast.error(t('accountRecovery.registerTimeout'));
             } else if (!err.response || [502, 503, 504].includes(status)) {
@@ -102,48 +104,43 @@ export default function RegisterPage() {
         try {
             const result = await googleLogin(credentialResponse.credential);
             if (result?.requiresVerification) {
-                navigate('/verify-email', { state: { email: result.email } });
+                navigate('/verify-email', { state: { from: state?.from, email: result.email } });
                 return;
             }
             toast.success(t('accountRecovery.welcome'));
-            navigate('/');
+            navigate(returnPath(state?.from), { replace: true });
         } catch {
             toast.error(t('accountRecovery.googleFailed'));
         }
-    }, [googleLogin, navigate, t]);
+    }, [googleLogin, navigate, t, state?.from]);
     const handleGoogleError = useCallback(() => toast.error(t('accountRecovery.googleFailed')), [t]);
 
     const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-4 py-20 bg-surface-50">
-            <div className="absolute inset-0 -z-10 overflow-hidden">
-                <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-primary-500/10 rounded-full blur-3xl animate-pulse-glow" style={{ animationDelay: '1s' }} />
-                <div className="absolute bottom-1/4 left-1/4 w-80 h-80 bg-primary-300/10 rounded-full blur-3xl animate-pulse-glow" />
-            </div>
-
+        <div className="account-entry">
             <div className="w-full max-w-xl">
                 <Link to="/" className="flex items-center justify-center gap-2 mb-8 group">
                     <div className="relative">
-                        <div className="absolute inset-0 bg-gradient-to-br from-primary-500 to-primary-300 rounded-xl blur-md opacity-50 group-hover:opacity-80 transition-opacity" />
-                        <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-primary-300 flex items-center justify-center shadow-lg shadow-primary-500/30">
+
+                        <div className="relative w-10 h-10 rounded-xl bg-primary-500 flex items-center justify-center ">
                             <Zap className="w-5 h-5 text-white" fill="white" />
                         </div>
                     </div>
                     <span className="font-display font-bold text-2xl gradient-text">RentoQuick</span>
                 </Link>
 
-                <div className="bg-white rounded-[2.5rem] p-8 border border-surface-100 shadow-2xl">
-                    <h1 className="text-3xl font-black text-surface-900 mb-2">{t('common.register')}</h1>
-                    <p className="text-surface-500 font-bold mb-8">{t('accountRecovery.join')}</p>
+                <div className="bg-white rounded-2xl p-6 sm:p-8 border border-surface-200 shadow-sm">
+                    <h1 className="text-3xl font-bold text-surface-900 mb-2">{t('common.register')}</h1>
+                    <p className="text-surface-600 font-medium mb-6">{t('accountRecovery.join')}</p>
 
                     <form onSubmit={handleSubmit} className="space-y-6">
                         <div className="grid md:grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <label htmlFor="register-name" className="text-[10px] font-black text-surface-400 uppercase tracking-widest">{t('auth.name')}</label>
+                                <label htmlFor="register-name" className="text-sm font-semibold text-surface-800">{t('auth.name')}</label>
                                 <input
                                     type="text"
-                                    id="register-name" value={form.name}
+                                    id="register-name" aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "name-error" : undefined} value={form.name}
                                     onChange={(e) => update('name', e.target.value)}
                                     placeholder="Arjun Sharma"
                                     required
@@ -151,68 +148,68 @@ export default function RegisterPage() {
                                     title={t('accountRecovery.nameTooShort')}
                                     className={`w-full px-5 py-3 rounded-2xl bg-surface-50 border transition-all font-bold ${errors.name ? 'border-red-500 ring-4 ring-red-50' : 'border-surface-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-50'}`}
                                 />
-                                {errors.name && <p className="text-[10px] text-red-500 font-black uppercase tracking-tight px-1">{errors.name}</p>}
+                                {errors.name && <p id="name-error" role="alert" className="text-xs text-red-500 font-black uppercase tracking-tight px-1">{errors.name}</p>}
                             </div>
                             <div className="space-y-2">
-                                <label htmlFor="register-phone" className="text-[10px] font-black text-surface-400 uppercase tracking-widest">{t('auth.phone')}</label>
+                                <label htmlFor="register-phone" className="text-sm font-semibold text-surface-800">{t('auth.phone')}</label>
                                 <input
                                     type="tel"
-                                    id="register-phone" value={form.phone}
+                                    id="register-phone" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "phone-error" : undefined} value={form.phone}
                                     onChange={(e) => update('phone', e.target.value)}
                                     placeholder="9876543210"
                                     pattern="[6-9][0-9]{9}"
                                     title={t('accountRecovery.invalidPhone')}
                                     className={`w-full px-5 py-3 rounded-2xl bg-surface-50 border transition-all font-bold ${errors.phone ? 'border-red-500 ring-4 ring-red-50' : 'border-surface-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-50'}`}
                                 />
-                                {errors.phone && <p className="text-[10px] text-red-500 font-black uppercase tracking-tight px-1">{errors.phone}</p>}
+                                {errors.phone && <p id="phone-error" role="alert" className="text-xs text-red-500 font-black uppercase tracking-tight px-1">{errors.phone}</p>}
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label htmlFor="register-email" className="text-[10px] font-black text-surface-400 uppercase tracking-widest">{t('auth.email')}</label>
+                            <label htmlFor="register-email" className="text-sm font-semibold text-surface-800">{t('auth.email')}</label>
                             <input
                                 type="email"
-                                id="register-email" value={form.email}
+                                id="register-email" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "email-error" : undefined} value={form.email}
                                 onChange={(e) => update('email', e.target.value)}
                                 placeholder="you@example.com"
                                 required
                                 title={t('accountRecovery.invalidEmail')}
                                 className={`w-full px-5 py-3 rounded-2xl bg-surface-50 border transition-all font-bold ${errors.email ? 'border-red-500 ring-4 ring-red-50' : 'border-surface-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-50'}`}
                             />
-                            {errors.email && <p className="text-[10px] text-red-500 font-black uppercase tracking-tight px-1">{errors.email}</p>}
+                            {errors.email && <p id="email-error" role="alert" className="text-xs text-red-500 font-black uppercase tracking-tight px-1">{errors.email}</p>}
                         </div>
 
                         <div className="grid md:grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <label htmlFor="register-password" className="text-[10px] font-black text-surface-400 uppercase tracking-widest">{t('auth.password')}</label>
+                                <label htmlFor="register-password" className="text-sm font-semibold text-surface-800">{t('auth.password')}</label>
                                 <div className="relative">
                                     <input
                                         type={showPassword ? 'text' : 'password'}
-                                        id="register-password" value={form.password}
+                                        id="register-password" aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? "password-error" : undefined} value={form.password}
                                         onChange={(e) => update('password', e.target.value)}
                                         required
                                         minLength="6"
                                         title={t('accountRecovery.short')}
                                         className={`w-full px-5 py-3 rounded-2xl bg-surface-50 border transition-all font-bold ${errors.password ? 'border-red-500 ring-4 ring-red-50' : 'border-surface-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-50'}`}
                                     />
-                                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-surface-300">
+                                    <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-surface-300">
                                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                                     </button>
                                 </div>
-                                {errors.password && <p className="text-[10px] text-red-500 font-black uppercase tracking-tight px-1">{errors.password}</p>}
+                                {errors.password && <p id="password-error" role="alert" className="text-xs text-red-500 font-black uppercase tracking-tight px-1">{errors.password}</p>}
                             </div>
                             <div className="space-y-2">
-                                <label htmlFor="register-confirmPassword" className="text-[10px] font-black text-surface-400 uppercase tracking-widest">{t('accountRecovery.confirm')}</label>
+                                <label htmlFor="register-confirmPassword" className="text-sm font-semibold text-surface-800">{t('accountRecovery.confirm')}</label>
                                 <input
                                     type="password"
-                                    id="register-confirmPassword" value={form.confirmPassword}
+                                    id="register-confirmPassword" aria-invalid={Boolean(errors.confirmPassword)} aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined} value={form.confirmPassword}
                                     onChange={(e) => update('confirmPassword', e.target.value)}
                                     required
                                     minLength="6"
                                     title={t('accountRecovery.confirm')}
                                     className={`w-full px-5 py-3 rounded-2xl bg-surface-50 border transition-all font-bold ${errors.confirmPassword ? 'border-red-500 ring-4 ring-red-50' : 'border-surface-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-50'}`}
                                 />
-                                {errors.confirmPassword && <p className="text-[10px] text-red-500 font-black uppercase tracking-tight px-1">{errors.confirmPassword}</p>}
+                                {errors.confirmPassword && <p id="confirmPassword-error" role="alert" className="text-xs text-red-500 font-black uppercase tracking-tight px-1">{errors.confirmPassword}</p>}
                             </div>
                         </div>
 
@@ -220,10 +217,10 @@ export default function RegisterPage() {
                         <div className="p-4 bg-primary-50 border border-primary-100 rounded-3xl group transition-all focus-within:ring-4 focus-within:ring-primary-50">
                             <div className="flex items-center gap-3 mb-2">
                                 <Ticket className="w-4 h-4 text-primary-500" />
-                                <label htmlFor="register-referralCode" className="text-[10px] font-black text-primary-600 uppercase tracking-widest">{t('accountRecovery.referral')}</label>
+                                <label htmlFor="register-referralCode" className="text-xs font-black text-primary-600 uppercase tracking-widest">{t('accountRecovery.referral')}</label>
                             </div>
                             <input
-                                id="register-referralCode" value={form.referralCode}
+                                id="register-referralCode" aria-invalid={Boolean(errors.referralCode)} aria-describedby={errors.referralCode ? "referralCode-error" : undefined} value={form.referralCode}
                                 onChange={(e) => update('referralCode', e.target.value.toUpperCase())}
                                 placeholder="E.G. RENTO100"
                                 className="w-full bg-transparent border-none p-0 text-sm font-black text-primary-700 placeholder:text-primary-300 focus:ring-0 outline-none"
@@ -242,7 +239,7 @@ export default function RegisterPage() {
 
                     <div className="relative my-8">
                         <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-surface-100"></div></div>
-                        <div className="relative flex justify-center text-[10px] font-black uppercase tracking-widest text-surface-400">
+                        <div className="relative flex justify-center text-xs font-black uppercase tracking-widest text-surface-400">
                             <span className="bg-white px-4">{t('accountRecovery.other')}</span>
                         </div>
                     </div>
@@ -260,7 +257,7 @@ export default function RegisterPage() {
 
                     <p className="text-center text-sm font-bold text-surface-500 mt-8">
                         Already have an account?{' '}
-                        <Link to="/login" className="text-primary-600 hover:underline">{t('common.login')}</Link>
+                        <Link to="/login" state={{ from: state?.from }} className="text-primary-600 hover:underline">{t('common.login')}</Link>
                     </p>
                 </div>
             </div>

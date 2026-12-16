@@ -1,12 +1,15 @@
+import Retry from '../components/ui/Retry';
+import DeleteAction from '../components/ui/DeleteAction';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { savedSearchesAPI } from '../api';
-import { Search, Bell, BellOff, Trash2, ArrowRight, Loader2, Bookmark } from 'lucide-react';
+import { Search, Bell, BellOff, ArrowRight, Loader2, Bookmark } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 
 export default function SavedSearchesPage() {
     const [searches, setSearches] = useState([]);
+    const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -18,21 +21,16 @@ export default function SavedSearchesPage() {
             const res = await savedSearchesAPI.getAll();
             setSearches(res.data.savedSearches);
         } catch {
-            toast.error('Failed to load saved searches');
+            setFailed(true);
         } finally {
             setLoading(false);
         }
     };
 
     const handleDelete = async (id) => {
-        if (!window.confirm('Are you sure you want to delete this saved search?')) return;
-        try {
-            await savedSearchesAPI.delete(id);
-            setSearches(prev => prev.filter(s => s._id !== id));
-            toast.success('Search deleted');
-        } catch {
-            toast.error('Delete failed');
-        }
+        await savedSearchesAPI.delete(id);
+        setSearches(prev => prev.filter(s => s._id !== id));
+        toast.success('Search deleted');
     };
 
     const toggleAlert = async (id) => {
@@ -45,6 +43,7 @@ export default function SavedSearchesPage() {
         }
     };
 
+    if (failed) return <Retry onRetry={() => window.location.reload()}>Could not load your saved searches.</Retry>;
     if (loading) return (
         <div className="min-h-[60vh] flex items-center justify-center">
             <Loader2 className="w-8 h-8 animate-spin text-primary-500" />
@@ -104,7 +103,7 @@ export default function SavedSearchesPage() {
 
                             <div className="flex items-center gap-3">
                                 <button
-                                    onClick={() => toggleAlert(search._id)}
+                                    role="switch" aria-checked={search.alertEnabled} aria-label={'Alerts for ' + search.name} onClick={() => toggleAlert(search._id)}
                                     className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all border ${search.alertEnabled
                                             ? 'bg-amber-50 text-amber-600 border-amber-100'
                                             : 'bg-surface-50 text-surface-400 border-surface-100'
@@ -123,12 +122,7 @@ export default function SavedSearchesPage() {
                                     View <Search className="w-4 h-4" />
                                 </Link>
 
-                                <button
-                                    onClick={() => handleDelete(search._id)}
-                                    className="w-12 h-12 bg-surface-50 text-surface-400 rounded-xl flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-all border border-transparent hover:border-red-100"
-                                >
-                                    <Trash2 className="w-5 h-5" />
-                                </button>
+                                <DeleteAction name={search.name} onDelete={() => handleDelete(search._id)} />
                             </div>
                         </div>
                     ))}

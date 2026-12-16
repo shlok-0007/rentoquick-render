@@ -379,3 +379,17 @@ test('competing reservations, retries and back-to-back rentals', { skip: !testMo
     assert.equal(finance.earned.ownerNetEarnings, replay.body.booking.pricing.ownerNetEarnings);
     assert.equal(finance.months.reduce((total, row) => total + row.count, 0), 1);
 });
+
+test('pickup codes cannot confirm another booking for the same renter', async t => {
+    const { verifyHandoverQR } = require('../src/services/qrHandover');
+    const previous = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = randomUUID();
+    t.after(() => {
+        if (previous === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = previous;
+    });
+    const code = jwt.sign({ type: 'handover_qr', renterId: 'renter', bookingId: 'first' }, process.env.JWT_SECRET);
+    const result = await verifyHandoverQR(code, 'renter', 'second');
+    assert.equal(result.success, false);
+    assert.match(result.error, /another booking/);
+});

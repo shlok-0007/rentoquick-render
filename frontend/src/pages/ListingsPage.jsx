@@ -1,17 +1,18 @@
-import { useState, useEffect, useCallback, useRef, useMemo, memo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { filterError, filterQuery, readFilters } from '../lib/searchParams';
+import * as Dialog from '@radix-ui/react-dialog';
+import { useState, useEffect, useCallback, useRef, useMemo, useId, memo } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { listingsAPI, savedSearchesAPI } from '../api';
 import ListingCard from '../components/listings/ListingCard';
 import { ListingCardSkeleton } from '../components/common/Skeleton';
 import {
-    Search, SlidersHorizontal, X, ChevronLeft, ChevronRight,
+    MapPin, Search, SlidersHorizontal, X, ChevronLeft, ChevronRight,
     Package, Filter, Bookmark, BookmarkCheck, MoreHorizontal
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { CATEGORIES, CONDITIONS } from '../data/categories';
 
-const CATEGORY_NAMES = CATEGORIES.map(c => c.name);
-const CONDITION_NAMES = CONDITIONS.map(c => c.name);
 const SORT_OPTIONS = [
     { value: '-createdAt', label: 'Newest First' },
     { value: 'pricePerDay', label: 'Price: Low to High' },
@@ -20,76 +21,46 @@ const SORT_OPTIONS = [
     { value: '-views', label: 'Most Popular' },
 ];
 
-const FilterPanel = memo(function FilterPanel({ filters, updateFilter, clearFilters, hasFilters, onSearchChange }) {
+const FilterPanel = memo(function FilterPanel({ filters, updateFilter }) {
+    const fieldId = useId();
     return (
-        <div className="space-y-6">
-            {/* Search */}
-            <div>
-                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Search</label>
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-800" />
-                    <input
-                        type="text"
-                        placeholder="Search items..."
-                        value={filters.search}
-                        onChange={(e) => onSearchChange(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2.5 rounded-xl input-dark text-sm bg-white/80"
-                    />
+        <div className="filter-fields space-y-5">
+            <label className="block">
+                <span className="block text-xs font-bold uppercase mb-2">Category</span>
+                <select className="input-dark w-full text-sm px-2" value={filters.category}
+                    onChange={event => updateFilter('category', event.target.value)}>
+                    <option value="">All categories</option>
+                    {CATEGORIES.map(({ name }) => <option key={name}>{name}</option>)}
+                </select>
+            </label>
+            <fieldset>
+                <legend className="text-xs font-bold uppercase mb-2">Daily rate (₹)</legend>
+                <div className="grid grid-cols-2 gap-2">
+                    {['minPrice', 'maxPrice'].map(key => <label key={key} className="text-sm">
+                        {key === 'minPrice' ? 'Minimum' : 'Maximum'}
+                        <input type="number" min="0" inputMode="decimal" value={filters[key]}
+                            onChange={event => updateFilter(key, event.target.value)}
+                            className="input-dark w-full p-2 mt-1" />
+                    </label>)}
                 </div>
-            </div>
-
-            {/* Category */}
-            <div>
-                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Category</label>
-                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                    <button
-                        onClick={() => updateFilter('category', '')}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition-all ${!filters.category ? 'bg-primary-500/10 text-primary-900 border border-primary-500/20' : 'text-surface-800 hover:bg-primary-500/5'}`}
-                    >
-                        All Categories
-                    </button>
-                    {CATEGORIES.map((cat) => (
-                        <button
-                            key={cat.name}
-                            onClick={() => updateFilter('category', cat.name)}
-                            className={`w-full flex items-center gap-2 text-left px-3 py-2 rounded-lg text-sm font-semibold transition-all ${filters.category === cat.name ? 'bg-primary-500/10 text-primary-900 border border-primary-500/20' : 'text-surface-800 hover:bg-primary-500/5'}`}
-                        >
-                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                            <span className="truncate">{cat.name}</span>
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* City */}
-            <div>
-                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">City</label>
-                <input
-                    type="text"
-                    placeholder="e.g. Mumbai"
-                    value={filters.city}
-                    onChange={(e) => updateFilter('city', e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl input-dark text-sm bg-white/80"
-                />
-            </div>
-
+            </fieldset>
             {/* Availability Dates */}
             <div className="space-y-3">
-                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Availability</label>
+                <p className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Availability</p>
                 <div>
-                    <label className="block text-[10px] text-surface-700 mb-1 font-bold">Start Date</label>
+                    <label className="block text-[10px] text-surface-700 mb-1 font-bold" htmlFor={fieldId + "-start"}>Pickup date</label>
                     <input
                         type="date"
-                        value={filters.startDate}
+                        id={fieldId + "-start"} value={filters.startDate}
                         onChange={(e) => updateFilter('startDate', e.target.value)}
                         className="w-full px-3 py-2 rounded-xl input-dark text-sm bg-white/80"
                     />
                 </div>
                 <div>
-                    <label className="block text-[10px] text-surface-700 mb-1 font-bold">End Date</label>
+                    <label className="block text-[10px] text-surface-700 mb-1 font-bold" htmlFor={fieldId + "-end"}>Return date</label>
                     <input
                         type="date"
-                        value={filters.endDate}
+                        id={fieldId + "-end"} value={filters.endDate}
                         min={filters.startDate}
                         onChange={(e) => updateFilter('endDate', e.target.value)}
                         className="w-full px-3 py-2 rounded-xl input-dark text-sm bg-white/80"
@@ -97,13 +68,14 @@ const FilterPanel = memo(function FilterPanel({ filters, updateFilter, clearFilt
                 </div>
             </div>
 
+            {filterError(filters) && <p className="text-sm text-red-700" role="status">{filterError(filters)}</p>}
             {/* Condition */}
             <div>
-                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Condition</label>
+                <p className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Condition</p>
                 <div className="flex flex-wrap gap-2">
                     {CONDITIONS.map((c) => (
                         <button
-                            key={c.name}
+                            key={c.name} aria-pressed={filters.condition === c.name}
                             onClick={() => updateFilter('condition', filters.condition === c.name ? '' : c.name)}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${filters.condition === c.name ? `${c.bg} ${c.text} ${c.border}` : 'glass text-surface-800 hover:bg-primary-500/5 border-white/50'}`}
                         >
@@ -114,11 +86,7 @@ const FilterPanel = memo(function FilterPanel({ filters, updateFilter, clearFilt
                 </div>
             </div>
 
-            {hasFilters && (
-                <button onClick={clearFilters} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm text-primary-500 font-bold hover:bg-primary-500/10 border border-primary-500/20 transition-all">
-                    <X className="w-4 h-4" /> Clear All Filters
-                </button>
-            )}
+
         </div>
     );
 });
@@ -178,45 +146,25 @@ function PaginationControls({ currentPage, totalPages, onPageChange }) {
 }
 
 export default function ListingsPage() {
+    const { isAuthenticated } = useAuth();
+    const navigate = useNavigate();
+    const filterTrigger = useRef(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const [listings, setListings] = useState([]);
     const [listingsError, setListingsError] = useState(false);
     const [pagination, setPagination] = useState({});
     const [loading, setLoading] = useState(true);
-    const [filtersOpen, setFiltersOpen] = useState(false);
-    const [searchSaved, setSearchSaved] = useState(false);
+    const [draft, setDraft] = useState(null);
+    const [savedKey, setSavedKey] = useState(null);
     const [searchSaving, setSearchSaving] = useState(false);
     const abortRef = useRef(null);
     const debounceRef = useRef(null);
 
-    const [filters, setFilters] = useState({
-        search: searchParams.get('search') || '',
-        category: searchParams.get('category') || '',
-        city: searchParams.get('city') || '',
-        minPrice: searchParams.get('minPrice') || '',
-        maxPrice: searchParams.get('maxPrice') || '',
-        condition: searchParams.get('condition') || '',
-        sort: searchParams.get('sort') || '-createdAt',
-        page: Number(searchParams.get('page')) || 1,
-        startDate: searchParams.get('startDate') || '',
-        endDate: searchParams.get('endDate') || '',
-    });
+    const [filters, setFilters] = useState(() => readFilters(searchParams));
 
-    // Sync URL params to local state
     useEffect(() => {
         clearTimeout(debounceRef.current);
-        setFilters({
-            search: searchParams.get('search') || '',
-            category: searchParams.get('category') || '',
-            city: searchParams.get('city') || '',
-            minPrice: searchParams.get('minPrice') || '',
-            maxPrice: searchParams.get('maxPrice') || '',
-            condition: searchParams.get('condition') || '',
-            sort: searchParams.get('sort') || '-createdAt',
-            page: Number(searchParams.get('page')) || 1,
-            startDate: searchParams.get('startDate') || '',
-            endDate: searchParams.get('endDate') || '',
-        });
+        setFilters(readFilters(searchParams));
         return () => clearTimeout(debounceRef.current);
     }, [searchParams]);
 
@@ -254,50 +202,51 @@ export default function ListingsPage() {
     }, [fetchListings]);
 
     const updateFilter = (key, value) => {
-        const newParams = new URLSearchParams(searchParams);
-        if (key !== 'search') {
-            if (filters.search) newParams.set('search', filters.search);
-            else newParams.delete('search');
-        }
-        if (value) {
-            newParams.set(key, value);
+        clearTimeout(debounceRef.current);
+        const next = key === 'dates' ? { ...filters, startDate: '', endDate: '' } : { ...filters, [key]: value };
+        setFilters(next);
+        if (filterError(next)) return;
+        const query = filterQuery(searchParams, next, key === 'page' ? value : 1);
+        if (['search', 'city', 'minPrice', 'maxPrice'].includes(key)) {
+            debounceRef.current = setTimeout(() => setSearchParams(query, { replace: true }), 300);
         } else {
-            newParams.delete(key);
+            setSearchParams(query);
         }
-        if (key !== 'page' || filters.search !== (searchParams.get('search') || '')) newParams.set('page', '1');
-        setSearchParams(newParams);
     };
 
-    // Debounced search update
-    const handleSearchDebounced = (value) => {
-        setFilters(previous => ({ ...previous, search: value }));
-        if (debounceRef.current) clearTimeout(debounceRef.current);
-        debounceRef.current = setTimeout(() => {
-            updateFilter('search', value);
-        }, 350);
-    };
+
 
     const clearFilters = () => {
         clearTimeout(debounceRef.current);
+        setFilters(readFilters(new URLSearchParams()));
         setSearchParams({});
     };
 
+    const alertFilters = {
+        search: filters.search,
+        category: filters.category,
+        city: filters.city,
+        minPrice: filters.minPrice,
+        maxPrice: filters.maxPrice,
+        condition: filters.condition,
+    };
+    const alertKey = JSON.stringify(alertFilters);
+    const searchSaved = savedKey === alertKey;
+
     const handleSaveSearch = async () => {
+        if (!isAuthenticated) {
+            const from = '/listings?' + filterQuery(searchParams, filters, filters.page);
+            navigate('/login', { state: { from } });
+            return;
+        }
         try {
             setSearchSaving(true);
             const searchName = filters.category || filters.search || filters.city || 'My Search';
             await savedSearchesAPI.save({
                 name: searchName,
-                filters: {
-                    search: filters.search,
-                    category: filters.category,
-                    city: filters.city,
-                    minPrice: filters.minPrice,
-                    maxPrice: filters.maxPrice,
-                    condition: filters.condition,
-                }
+                filters: alertFilters,
             });
-            setSearchSaved(true);
+            setSavedKey(alertKey);
             toast.success('Search saved! You\'ll get alerts for new matches.');
         } catch (err) {
             toast.error(err.response?.data?.message || 'Failed to save search');
@@ -306,87 +255,115 @@ export default function ListingsPage() {
         }
     };
 
-    const hasFilters = filters.category || filters.city || filters.minPrice ||
-        filters.maxPrice || filters.condition || filters.search || filters.startDate || filters.endDate;
+    const chips = [
+        ['category', filters.category],
+        ['minPrice', filters.minPrice && 'Min ₹' + filters.minPrice],
+        ['maxPrice', filters.maxPrice && 'Max ₹' + filters.maxPrice],
+        ['dates', [filters.startDate, filters.endDate].filter(Boolean).join(' → ')],
+        ['condition', filters.condition],
+    ].filter(([, label]) => label);
+    const hasFilters = chips.length > 0 || filters.search || filters.city;
+    const canSave = Object.values(alertFilters).some(Boolean);
+    const count = pagination.total ?? 0;
+    const error = filterError(filters);
 
     return (
-        <div className="min-h-screen py-8 px-4">
+        <div className="min-h-screen py-5 px-4 browse-page">
             <div className="max-w-7xl mx-auto">
-                {/* Header */}
-                <div className="flex items-center justify-between mb-8">
+                <div className="browse-heading">
+                    <h1>Browse rentals</h1>
                     <div>
-                        <h1 className="font-display text-3xl font-bold text-surface-950">
-                            {filters.category || 'All Listings'}
-                        </h1>
-                        <p className="text-surface-800 text-sm mt-1 font-medium">
-                            {loading ? 'Loading...' : `${pagination.total || 0} items found`}
-                            {filters.city && ` in ${filters.city}`}
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        {/* Sort */}
-                        <select
-                            value={filters.sort}
-                            onChange={(e) => updateFilter('sort', e.target.value)}
-                            className="input-dark rounded-xl px-3 py-2 text-sm font-semibold bg-white/80 border-primary-500/10"
-                        >
-                            {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                        </select>
-                        {/* Mobile filter btn */}
-                        {hasFilters && (
+                        {canSave && (
                             <button
                                 onClick={handleSaveSearch}
-                                disabled={searchSaving || searchSaved}
-                                className={`hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold transition-all ${searchSaved ? 'text-emerald-600 border-2 border-emerald-500/20 bg-emerald-500/5' : 'text-primary-500 border-2 border-primary-500/20 hover:bg-primary-500/5'}`}
+                                disabled={searchSaving || searchSaved || Boolean(filterError(filters))}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold transition-all ${searchSaved ? 'text-emerald-600 border-2 border-emerald-500/20 bg-emerald-500/5' : 'text-primary-500 border-2 border-primary-500/20 hover:bg-primary-500/5'}`}
                             >
                                 {searchSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-                                {searchSaved ? 'Saved' : searchSaving ? 'Saving...' : 'Save Search'}
+                                {searchSaved ? 'Saved' : searchSaving ? 'Saving…' : isAuthenticated ? 'Save search' : 'Sign in to save'}
                             </button>
                         )}
-                        <button
-                            onClick={() => setFiltersOpen(!filtersOpen)}
-                            className={`lg:hidden flex items-center gap-2 px-3 py-2 rounded-xl btn-ghost text-sm font-bold ${hasFilters ? 'border-primary-500 text-primary-500' : ''}`}
-                        >
-                            <Filter className="w-4 h-4" />
-                            Filters {hasFilters && <span className="w-2 h-2 rounded-full bg-primary-500" />}
-                        </button>
                     </div>
+                </div>
+                {canSave && filters.startDate && <p className="save-note">Search alerts exclude rental dates.</p>}
+                {searchSaved && <Link className="block text-right underline mb-2" to="/saved-searches">Manage search alerts</Link>}
+                <div className="browse-search" role="search" aria-label="Find rentals">
+                    <label>
+                        <Search size={20} />
+                        <input type="search" aria-label="Search items" placeholder="Search cameras, bikes and more"
+                            value={filters.search} onChange={e => updateFilter('search', e.target.value)} />
+                    </label>
+                    <label>
+                        <MapPin size={19} />
+                        <input type="search" aria-label="City" placeholder="Any city"
+                            value={filters.city} onChange={e => updateFilter('city', e.target.value)} />
+                    </label>
+                    <button className="lg:hidden btn-primary" aria-label="Filters" aria-description={chips.length + " active filters"} aria-haspopup="dialog"
+                        ref={filterTrigger} onClick={() => setDraft({ ...filters })}>
+                        <Filter size={16} /> Filters {chips.length > 0 && <span>({chips.length})</span>}
+                    </button>
                 </div>
 
                 <div className="flex gap-8">
                     {/* Sidebar filters */}
-                    <aside className="hidden lg:block w-64 flex-shrink-0">
-                        <div className="glass rounded-2xl p-5 sticky top-24 border-white/50 shadow-sm">
+                    <aside className="hidden lg:block w-[248px] flex-shrink-0">
+                        <div className="glass rounded-2xl p-5 sticky top-24 max-h-[calc(100dvh-114px)] overflow-y-auto border-white/50 shadow-sm">
                             <div className="flex items-center justify-between mb-5">
                                 <span className="font-bold text-surface-950 flex items-center gap-2">
                                     <SlidersHorizontal className="w-4 h-4 text-primary-500" /> Filters
                                 </span>
-                                {hasFilters && (
-                                    <button onClick={clearFilters} className="text-xs text-primary-500 font-bold hover:text-primary-600">Clear</button>
-                                )}
                             </div>
-                            <FilterPanel filters={filters} updateFilter={updateFilter} clearFilters={clearFilters} hasFilters={hasFilters} onSearchChange={handleSearchDebounced} />
+                            <FilterPanel filters={filters} updateFilter={updateFilter} />
                         </div>
                     </aside>
 
                     {/* Mobile Filters Drawer */}
-                    {filtersOpen && (
-                        <div className="fixed inset-0 z-50 lg:hidden">
-                            <div className="absolute inset-0 bg-surface-950/40 backdrop-blur-sm" onClick={() => setFiltersOpen(false)} />
-                            <div className="absolute right-0 top-0 bottom-0 w-80 glass overflow-y-auto p-6 border-l border-white/20">
-                                <div className="flex items-center justify-between mb-6">
-                                    <h2 className="font-bold text-surface-950">Filters</h2>
-                                    <button onClick={() => setFiltersOpen(false)}><X className="w-5 h-5 text-surface-950" /></button>
+                    <Dialog.Root open={Boolean(draft)} onOpenChange={open => { if (!open) setDraft(null); }}>
+                        <Dialog.Portal>
+                            <Dialog.Overlay className="filter-backdrop fixed inset-0 z-[60] bg-surface-950/40" />
+                            <Dialog.Content onCloseAutoFocus={event => { event.preventDefault(); filterTrigger.current?.focus(); }} aria-describedby={undefined} className="filter-sheet fixed inset-x-0 bottom-0 z-[61] bg-white max-h-[90dvh] overflow-auto rounded-t-2xl px-5">
+                                <div className="flex justify-between items-center py-4">
+                                    <Dialog.Title className="text-xl font-bold">Filters</Dialog.Title>
+                                    <Dialog.Close aria-label="Cancel filters" className="p-3"><X size={20} /></Dialog.Close>
                                 </div>
-                                <FilterPanel filters={filters} updateFilter={updateFilter} clearFilters={clearFilters} hasFilters={hasFilters} onSearchChange={handleSearchDebounced} />
-                            </div>
-                        </div>
-                    )}
+                                {draft && <FilterPanel filters={draft}
+                                    updateFilter={(key, value) => setDraft({ ...draft, [key]: value })}
+                                />}
+                                <div className="sticky bottom-0 bg-white flex gap-4 py-4 border-t">
+                                    <button onClick={() => setDraft({ ...draft, category: '', condition: '', startDate: '', endDate: '', minPrice: '', maxPrice: '', sort: filters.sort })}>Reset</button>
+                                    <button className="btn-primary flex-1 py-3" disabled={!draft || Boolean(filterError(draft))} onClick={() => {
+                                        clearTimeout(debounceRef.current);
+                                        setSearchParams(filterQuery(searchParams, draft));
+                                        setDraft(null);
+                                    }}>Apply filters</button>
+                                </div>
+                            </Dialog.Content>
+                        </Dialog.Portal>
+                    </Dialog.Root>
 
                     {/* Listings Grid */}
-                    <div className="flex-1">
-                        {listingsError ? (
-                            <button type="button" onClick={fetchListings}>Retry loading listings</button>
+                    <div className="min-w-0 flex-1">
+                        <div className="result-bar">
+                            <p role="status">{error ? 'Check filters' : listingsError ? 'Results unavailable' : loading ? 'Searching…' :
+                                count + (count === 1 ? ' rental' : ' rentals')}</p>
+                            <select aria-label="Sort listings" value={filters.sort}
+                                onChange={e => updateFilter('sort', e.target.value)}>
+                                {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                        </div>
+                        {hasFilters && <div className="result-chips">
+                            {chips.map(([key, label]) => (
+                                <button key={key} onClick={() => updateFilter(key, '')} aria-label={'Remove ' + label}>
+                                    {label} <X size={16} />
+                                </button>
+                            ))}
+                            <button onClick={clearFilters}>Clear all</button>
+                        </div>}
+                        {error ? <p role="status">{error}</p> : listingsError ? (
+                            <div className="py-12 text-center">
+                                <p role="alert" className="mb-4">We couldn’t load these rentals. Your filters are still here.</p>
+                                <button type="button" className="btn-primary" onClick={fetchListings}>Retry loading listings</button>
+                            </div>
                         ) : loading ? (
                             <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
                                 {Array(6).fill(0).map((_, i) => <ListingCardSkeleton key={i} />)}
@@ -403,7 +380,7 @@ export default function ListingsPage() {
                         ) : (
                             <>
                                 <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
-                                    {listings.map((l) => <ListingCard key={l._id} listing={l} />)}
+                                    {listings.map((l) => <ListingCard resultsUrl={"/listings?" + searchParams} key={l._id} listing={l} startDate={filters.startDate} endDate={filters.endDate} />)}
                                 </div>
 
                                 {/* Pagination */}

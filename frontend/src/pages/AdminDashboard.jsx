@@ -1,8 +1,10 @@
+import Panel from '../components/ui/Panel';
+import DeleteAction from '../components/ui/DeleteAction';
 import { Link } from 'react-router-dom';
 import { formatINR, formatRate } from '../lib/marketplaceFormat';
 import { useState, useEffect } from 'react';
 import { adminAPI } from '../api';
-import { Users, Package, BarChart3, CheckCircle, XCircle, ShieldAlert, Ban, UserCheck, Trash2 } from 'lucide-react';
+import { Users, Package, BarChart3, CheckCircle, XCircle, ShieldAlert, Ban, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function AdminDashboard() {
@@ -59,18 +61,14 @@ export default function AdminDashboard() {
             toast.success('Listing approved!');
         } catch {
             toast.error('Failed to approve listing');
+            return false;
         }
     };
 
     const handleDeleteListing = async (id) => {
-        if (!confirm('Are you sure you want to delete this listing permanently?')) return;
-        try {
-            await adminAPI.deleteListing(id);
-            setListings(prev => prev.filter(l => l._id !== id));
-            toast.success('Listing deleted');
-        } catch {
-            toast.error('Failed to delete listing');
-        }
+        await adminAPI.deleteListing(id);
+        setListings(prev => prev.filter(l => l._id !== id));
+        toast.success('Listing deleted');
     };
 
     const handleSuspendUser = async (id) => {
@@ -80,6 +78,7 @@ export default function AdminDashboard() {
             toast.success('User suspended');
         } catch {
             toast.error('Failed to suspend user');
+            return false;
         }
     };
 
@@ -90,6 +89,7 @@ export default function AdminDashboard() {
             toast.success('User activated');
         } catch {
             toast.error('Failed to activate user');
+            return false;
         }
     };
 
@@ -121,7 +121,7 @@ export default function AdminDashboard() {
                 </header>
 
                 {/* Stats Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-8">
                     {cards.map((c, i) => (
                         <div key={i} className="glass rounded-3xl p-6 border-white/50 shadow-xl">
                             <div className={`w-14 h-14 rounded-2xl ${c.bg} flex items-center justify-center mb-4 shadow-sm`}>
@@ -177,10 +177,10 @@ export default function AdminDashboard() {
                     </div>
                 </div>
                 {/* Tab Navigation */}
-                <div className="flex gap-2 mb-8">
+                <div className="flex flex-wrap gap-2 mb-8">
                     {tabs.map(tab => (
                         <button
-                            key={tab.id}
+                            key={tab.id} aria-pressed={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${activeTab === tab.id ? 'bg-primary-500 text-white shadow-md shadow-primary-500/20' : 'glass text-surface-700 hover:text-primary-500'}`}
                         >
@@ -200,8 +200,8 @@ export default function AdminDashboard() {
                                     Listing Moderation
                                 </h2>
                             </div>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left">
+                            <div className="overflow-x-auto overscroll-contain">
+                                <table className="w-full text-left text-sm">
                                     <thead className="bg-surface-100/50 text-[10px] font-bold uppercase text-surface-700 tracking-widest">
                                         <tr>
                                             <th className="px-6 py-4">Item</th>
@@ -231,12 +231,11 @@ export default function AdminDashboard() {
                                                 </td>
                                                 <td className="px-6 py-4 text-right">
                                                     <div className="flex gap-2 justify-end">
-                                                        <button onClick={() => handleApprove(listing._id)} className="px-3 py-1.5 rounded-xl btn-primary text-xs font-bold shadow-lg shadow-primary-500/20 relative z-10">
+                                                        <AdminAction action="Approve" name={listing.title} onConfirm={() => handleApprove(listing._id)}
+                                                            trigger={<button className="px-3 py-1.5 rounded-xl btn-primary text-xs font-bold shadow-lg shadow-primary-500/20 relative z-10">
                                                             <span className="relative z-10">Approve</span>
-                                                        </button>
-                                                        <button onClick={() => handleDeleteListing(listing._id)} className="p-1.5 rounded-xl text-xs text-red-500 hover:bg-red-500/10 border border-red-500/20 transition-all">
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
+                                                        </button>} />
+                                                        <DeleteAction name={listing.title} onDelete={() => handleDeleteListing(listing._id)} />
                                                     </div>
                                                 </td>
                                             </tr>
@@ -279,8 +278,8 @@ export default function AdminDashboard() {
                                 User Management ({users.length})
                             </h2>
                         </div>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left">
+                        <div className="overflow-x-auto overscroll-contain">
+                            <table className="w-full text-left text-sm">
                                 <thead className="bg-surface-100/50 text-[10px] font-bold uppercase text-surface-700 tracking-widest">
                                     <tr>
                                         <th className="px-6 py-4">User</th>
@@ -295,7 +294,7 @@ export default function AdminDashboard() {
                                         <tr key={user._id} className="hover:bg-primary-500/5 transition-colors">
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center gap-3">
-                                                    <img src={user.avatar || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop'} className="w-10 h-10 rounded-xl object-cover shadow-sm" alt="" />
+                                                    {user.avatar ? <img src={user.avatar} className="size-10 rounded-xl object-cover" alt="" /> : <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-surface-100">{user.name?.[0]}</span>}
                                                     <div>
                                                         <p className="font-bold text-surface-950 text-sm">{user.name}</p>
                                                         <p className="text-xs text-surface-700 font-medium">{user.email}</p>
@@ -317,13 +316,15 @@ export default function AdminDashboard() {
                                                 {user.role !== 'admin' && (
                                                     <div className="flex gap-2 justify-end">
                                                         {!user.isSuspended ? (
-                                                            <button onClick={() => handleSuspendUser(user._id)} className="px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-red-500/20 text-red-500 hover:bg-red-500/5 transition-all flex items-center gap-1">
+                                                            <AdminAction action="Suspend" name={user.email} onConfirm={() => handleSuspendUser(user._id)}
+                                                            trigger={<button className="px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-red-500/20 text-red-500 hover:bg-red-500/5 transition-all flex items-center gap-1">
                                                                 <Ban className="w-3 h-3" /> Suspend
-                                                            </button>
+                                                            </button>} />
                                                         ) : (
-                                                            <button onClick={() => handleActivateUser(user._id)} className="px-3 py-1.5 rounded-xl text-xs font-bold btn-primary shadow-lg shadow-primary-500/20 relative z-10 flex items-center gap-1">
+                                                            <AdminAction action="Activate" name={user.email} onConfirm={() => handleActivateUser(user._id)}
+                                                            trigger={<button className="px-3 py-1.5 rounded-xl text-xs font-bold btn-primary shadow-lg shadow-primary-500/20 relative z-10 flex items-center gap-1">
                                                                 <span className="relative z-10"><UserCheck className="w-3 h-3" /> Activate</span>
-                                                            </button>
+                                                            </button>} />
                                                         )}
                                                     </div>
                                                 )}
@@ -352,8 +353,8 @@ export default function AdminDashboard() {
                                 Listings
                             </h2>
                         </div>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left">
+                        <div className="overflow-x-auto overscroll-contain">
+                            <table className="w-full text-left text-sm">
                                 <thead className="bg-surface-100/50 text-[10px] font-bold uppercase text-surface-700 tracking-widest">
                                     <tr>
                                         <th className="px-6 py-4">Item</th>
@@ -385,13 +386,12 @@ export default function AdminDashboard() {
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex gap-2 justify-end">
                                                     {!listing.isActive && listing.moderationPending && (
-                                                        <button onClick={() => handleApprove(listing._id)} className="px-3 py-1.5 rounded-xl btn-primary text-xs font-bold shadow-lg shadow-primary-500/20 relative z-10">
+                                                        <AdminAction action="Approve" name={listing.title} onConfirm={() => handleApprove(listing._id)}
+                                                            trigger={<button className="px-3 py-1.5 rounded-xl btn-primary text-xs font-bold shadow-lg shadow-primary-500/20 relative z-10">
                                                             <span className="relative z-10">Approve</span>
-                                                        </button>
+                                                        </button>} />
                                                     )}
-                                                    <button onClick={() => handleDeleteListing(listing._id)} className="p-1.5 rounded-xl text-xs text-red-500 hover:bg-red-500/10 border border-red-500/20 transition-all">
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
+                                                    <DeleteAction name={listing.title} onDelete={() => handleDeleteListing(listing._id)} />
                                                 </div>
                                             </td>
                                         </tr>
@@ -404,4 +404,25 @@ export default function AdminDashboard() {
             </div>
         </div>
     );
+}
+function AdminAction({ action, name, onConfirm, trigger }) {
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    async function confirm() {
+        setBusy(true);
+        try {
+            if (await onConfirm() !== false) setOpen(false);
+        } finally {
+            setBusy(false);
+        }
+    }
+    return <Panel title={action + ' ' + name + '?'} trigger={trigger}
+        open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
+        <p>{action === 'Approve' ? 'This listing will be visible in the marketplace.' :
+            action === 'Suspend' ? 'This user will lose access to their account.' : 'This restores access to the account.'}</p>
+        <div className="panel-actions">
+            <button disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+            <button disabled={busy} className="btn-primary" onClick={confirm}>{busy ? 'Saving…' : action}</button>
+        </div>
+    </Panel>;
 }

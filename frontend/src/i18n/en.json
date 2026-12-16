@@ -1,4 +1,18 @@
 {
+  "discovery": {
+    "first": "Rent more.",
+    "second": "Own less.",
+    "photography": "From cameras to camping gear, rent what you need from people nearby.",
+    "camping": "Pack for the weekend with tents and outdoor gear from local owners.",
+    "music": "Find a guitar for rehearsal or rent speakers for your next gathering.",
+    "what": "What",
+    "item": "Search for an item",
+    "where": "Where",
+    "city": "Enter city",
+    "when": "When",
+    "dates": "Add dates",
+    "search": "Search"
+  },
     "accountRecovery": {
         "join": "Create your RentoQuick account",
         "back": "Back to login",

@@ -72,7 +72,7 @@ export default function AnalyticsPage() {
         <div className="min-h-screen bg-surface-50 py-12 px-4 sm:px-6">
             <div className="max-w-6xl mx-auto">
                 <header className="mb-10 text-center sm:text-left">
-                    <h1 className="font-display text-4xl font-bold text-surface-950">Analytics & Insights</h1>
+                    <h1 className="font-display text-4xl font-bold text-surface-950">Earnings and activity</h1>
                     <p className="text-surface-700 font-medium mt-2">Track your rental performance and maximize your earnings.</p>
                 </header>
 
@@ -172,11 +172,11 @@ export default function AnalyticsPage() {
                         {bookingTrends.length > 0 ? (
                             <div className="h-48 flex items-end gap-3 px-2">
                                 {bookingTrends.map((d, i) => (
-                                    <div key={i} className="flex-1 flex flex-col items-center gap-2">
+                                    <div key={i} className="flex-1 flex flex-col justify-end h-full items-center gap-2">
                                         <span className="text-[10px] font-bold text-surface-700">{d.total}</span>
                                         <div
-                                            className="w-full bg-gradient-to-t from-blue-500 to-blue-300 rounded-t-lg transition-all"
-                                            style={{ height: `${Math.max((d.total / maxBookings) * 100, 8)}%` }}
+                                            className="w-full bg-primary-500 rounded-t-lg transition-all"
+                                            style={{ height: `${maxBookings ? (d.total / maxBookings) * 82 : 0}%` }}
                                         />
                                     </div>
                                 ))}
@@ -184,12 +184,21 @@ export default function AnalyticsPage() {
                         ) : (
                             <div className="h-48 flex items-center justify-center text-surface-400 font-medium text-sm">No booking trends yet</div>
                         )}
-                        {bookingTrends.length > 0 && (
+                        {bookingTrends.length > 0 && (<>
                             <div className="flex justify-between mt-3 px-2 text-[10px] font-bold text-surface-700 uppercase">
                                 {bookingTrends.map((d, i) => (
                                     <span key={i}>{getMonthLabel(d._id)}</span>
                                 ))}
                             </div>
+                            <details className="mt-4">
+                                <summary className="cursor-pointer py-2 font-semibold">Monthly booking counts</summary>
+                                <table className="w-full text-left"><thead><tr><th>Month</th><th>Bookings</th></tr></thead>
+                                    <tbody>{bookingTrends.map(row => <tr key={JSON.stringify(row._id)}>
+                                        <th scope="row">{getMonthLabel(row._id)}</th><td>{row.total}</td>
+                                    </tr>)}</tbody>
+                                </table>
+                            </details>
+                            </>
                         )}
                     </div>
 
