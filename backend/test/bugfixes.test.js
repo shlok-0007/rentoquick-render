@@ -72,7 +72,7 @@ test('new listings do not alert date-specific availability watchers', async t =>
     }));
 
     const res = { status() { return this; }, json() {} };
-    await createListing({ body: { title: 'Camera', category: 'Cameras', pricePerDay: 100, location: { state: 'Delhi' } }, user: { _id: userId } },
+    await createListing({ body: { title: 'Camera', category: 'Cameras & Photography', pricePerDay: 100, location: { state: 'Delhi' } }, user: { _id: userId } },
         res, error => { throw error; });
     await new Promise(resolve => setTimeout(resolve, 50));
 
@@ -84,9 +84,18 @@ test('listing validation failures reach the shared error handler instead of a ra
     const error = Object.assign(new Error('bad'), { name: 'ValidationError', errors: {} });
     t.mock.method(Listing, 'create', async () => { throw error; });
     let forwarded;
-    await createListing({ body: { title: 'x', location: {} }, user: { _id: userId } },
+    await createListing({ body: { title: 'Camera', category: 'Cameras & Photography', location: {} }, user: { _id: userId } },
         { status() { throw new Error('must not respond directly'); } }, err => { forwarded = err; });
     assert.equal(forwarded, error);
+});
+
+test('listing eligibility permits low-cost durable items and rejects excluded goods and catch-all listings', () => {
+    const { checkListingEligibility } = require('../src/services/listingEligibility');
+    assert.equal(checkListingEligibility({ title: 'Used engineering textbook', category: 'Books & Textbooks', pricePerDay: 30 }), null);
+    assert.equal(checkListingEligibility({ title: 'Camera with lens and tripod bundle', category: 'Cameras & Photography' }), null);
+    assert.equal(checkListingEligibility({ title: 'Software license', category: 'Laptops & Computers' }).code, 'ITEM_NOT_RENTABLE');
+    assert.equal(checkListingEligibility({ title: 'सिगरेट का पैकेट', category: 'Other' }).code, 'RENTAL_CATEGORY_REQUIRED');
+    assert.equal(checkListingEligibility({ title: 'सिगरेट का पैकेट', category: 'Electronics & Gadgets' }).code, 'ITEM_NOT_RENTABLE');
 });
 
 test('push subscribe route rejects a subscription without an endpoint', async t => {

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { useState } from 'react';
@@ -19,13 +20,14 @@ const collections = [
 ];
 
 export default function Categories() {
+    const { t } = useLanguage();
     const [expanded, setExpanded] = useState(false);
     return (
         <section id="categories" className="catalog-section">
             <div className="section-heading">
-                <h2>Browse by category</h2>
+                <h2>{t("Browse by category")}</h2>
                 <button aria-expanded={expanded} aria-controls="all-categories" onClick={() => setExpanded(!expanded)}>
-                    {expanded ? 'Show less' : 'View all'} <ArrowRight size={17} />
+                    {expanded ? t("Show less") : t("View all")} <ArrowRight size={17} />
                 </button>
             </div>
             <div className="category-grid">
@@ -34,14 +36,14 @@ export default function Categories() {
                         <div className="product-window">
                             <img src={'/media/category-' + index + '.webp'} alt="" width="480" height="480" loading="lazy" />
                         </div>
-                        <span>{label}<ArrowUpRight size={16} /></span>
+                        <span>{t(label)}<ArrowUpRight size={16} /></span>
                     </Link>
                 ))}
             </div>
             <div id="all-categories" hidden={!expanded}>
                 <div className="flex flex-wrap gap-2 mt-6">
                     {categories.map(({ name }) => <Link className="category-pill" key={name}
-                        to={'/listings?category=' + encodeURIComponent(name)}>{name}</Link>)}
+                        to={'/listings?category=' + encodeURIComponent(name)}>{t(name)}</Link>)}
                 </div>
             </div>
         </section>

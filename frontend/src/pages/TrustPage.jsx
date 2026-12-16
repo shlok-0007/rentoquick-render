@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { BadgeCheck, ShieldCheck, Star } from 'lucide-react';
@@ -24,30 +25,32 @@ const reviewLabel = stats => stats?.reviews && Number.isFinite(stats.rating)
     : 'No ratings yet';
 
 export function TrustPreview({ userId, side, compact = false }) {
+    const { t } = useLanguage();
     const { result } = useTrust(userId);
     if (!userId) return null;
     const trust = result?.trust;
     const stats = trust?.[side];
     return <div className={compact ? 'mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs' : 'my-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm'}>
         {stats && <span className="inline-flex items-center gap-1"><Star className="size-4" aria-hidden="true" />{reviewLabel(stats)}</span>}
-        {trust?.emailVerified && <span className="inline-flex items-center gap-1"><BadgeCheck className="size-4" aria-hidden="true" />Email verified</span>}
+        {trust?.emailVerified && <span className="inline-flex items-center gap-1"><BadgeCheck className="size-4" aria-hidden="true" />{t("Email verified")}</span>}
         {trust?.phoneVerified && <span className="inline-flex items-center gap-1"><BadgeCheck className="size-4" aria-hidden="true" />Phone verified</span>}
-        <Link className="font-semibold underline underline-offset-2" to={'/trust/' + userId}>{side === 'owner' ? 'Owner trust profile' : 'Renter trust profile'}</Link>
+        <Link className="font-semibold underline underline-offset-2" to={'/trust/' + userId}>{side === 'owner' ? t("Owner trust profile") : t("Renter trust profile")}</Link>
     </div>;
 }
 
 export function TrustSummary({ userId, page = false }) {
+    const { t } = useLanguage();
     const { result, retry } = useTrust(userId);
     if (!userId) return null;
     const trust = result?.trust;
-    return <section aria-label="Trust profile" className="space-y-4 rounded-2xl border border-surface-200 bg-white p-4 text-surface-900 sm:p-6">
+    return <section aria-label={t("Trust profile")} className="space-y-4 rounded-2xl border border-surface-200 bg-white p-4 text-surface-900 sm:p-6">
         <header className="flex items-center gap-2">
             <ShieldCheck className="size-5 text-primary-600" aria-hidden="true" />
-            {page ? <h1 className="font-display text-2xl font-bold">Trust profile</h1> : <h2 className="text-lg font-bold">Rental history and ratings</h2>}
+            {page ? <h1 className="font-display text-2xl font-bold">{t("Trust profile")}</h1> : <h2 className="text-lg font-bold">Rental history and ratings</h2>}
         </header>
         {!result ? <p role="status">Loading trust profile…</p> : !trust ? <div>
             <p role="status">{result.missing ? 'Trust profile unavailable.' : 'Could not load the trust profile.'}</p>
-            {!result.missing && <button type="button" className="underline" onClick={retry}>Retry</button>}
+            {!result.missing && <button type="button" className="underline" onClick={retry}>{t("Retry")}</button>}
         </div> : <>
             <div className="flex flex-wrap gap-2 text-sm">
                 {[[trust.emailVerified, 'Email verified'], [trust.phoneVerified, 'Phone verified']].filter(([verified]) => verified)

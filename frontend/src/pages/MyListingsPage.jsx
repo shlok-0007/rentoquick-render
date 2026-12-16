@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import ListingImage from '../components/common/ListingImage';
 import Retry from '../components/ui/Retry';
 import DeleteAction from '../components/ui/DeleteAction';
@@ -13,6 +14,7 @@ function isAvailable(listing) {
 }
 
 export default function MyListingsPage() {
+    const { t } = useLanguage();
     const [listings, setListings] = useState([]);
     const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -30,7 +32,7 @@ export default function MyListingsPage() {
         toast.success('Listing deleted');
     };
 
-    if (failed) return <Retry onRetry={() => window.location.reload()}>Could not load your listings.</Retry>;
+    if (failed) return <Retry onRetry={() => window.location.reload()}>{t("Could not load your listings.")}</Retry>;
 
     const available = listings.filter(isAvailable).length;
     const rated = listings.filter(item => item.rating?.count > 0);
@@ -44,12 +46,12 @@ export default function MyListingsPage() {
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="font-display text-3xl font-bold gradient-text">My Listings</h1>
-                        <Link to="/analytics" className="back-results">View earnings →</Link>
+                        <h1 className="font-display text-3xl font-bold gradient-text">{t("My Listings")}</h1>
+                        <Link to="/analytics" className="back-results">{t("View earnings →")}</Link>
                     </div>
                     <div className="owner-actions">
-                        <Link to="/bookings?role=received&status=pending"><Inbox size={18} />Requests</Link>
-                        <Link to="/listings/new" className="btn-primary"><Plus size={18} />List an item</Link>
+                        <Link to="/bookings?role=received&status=pending"><Inbox size={18} />{t("Requests")}</Link>
+                        <Link to="/listings/new" className="btn-primary"><Plus size={18} />{t("List an item")}</Link>
                     </div>
                 </div>
 
@@ -63,7 +65,7 @@ export default function MyListingsPage() {
                         <div key={label} className="glass rounded-2xl p-2 sm:p-5 break-words border-white/50 shadow-sm">
                             <Icon className={`w-5 h-5 ${color} mb-2`} />
                             <div className="text-xl font-bold text-surface-950">{loading ? '…' : value}</div>
-                            <div className="text-xs text-surface-800 font-bold uppercase tracking-wider">{label}</div>
+                            <div className="text-xs text-surface-800 font-bold uppercase tracking-wider">{t(label)}</div>
                         </div>
                     ))}
                 </div>
@@ -96,15 +98,15 @@ export default function MyListingsPage() {
                                     <div className="flex flex-wrap items-start justify-between gap-2">
                                         <div>
                                             <h3 className="font-bold text-surface-950 line-clamp-1">{listing.title}</h3>
-                                            <p className="text-sm text-surface-800 font-medium">{listing.category} · {listing.location?.city}</p>
+                                            <p className="text-sm text-surface-800 font-medium">{t(listing.category)} · {listing.location?.city}</p>
                                         </div>
                                         <span className={`badge flex-shrink-0 shadow-sm font-bold uppercase tracking-wider ${isAvailable(listing) ? 'bg-primary-500/10 text-primary-900 border-primary-500/20' : 'bg-surface-200 text-surface-800 border-surface-300'}`}>
-                                            {listing.moderationPending ? 'Pending approval' : isAvailable(listing) ? 'Available' : 'Unavailable'}
+                                            {listing.moderationPending ? t('Pending approval') : isAvailable(listing) ? t('Available') : t('Unavailable')}
                                         </span>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2">
-                                        <span className="text-surface-950 font-bold">₹{listing.pricePerDay?.toLocaleString()}/day</span>
-                                        <span className="text-sm text-surface-800 font-medium">{listing.totalRentals ?? 0} {listing.totalRentals === 1 ? 'rental' : 'rentals'}</span>
+                                        <span className="text-surface-950 font-bold">₹{listing.pricePerDay?.toLocaleString()}{t("/day")}</span>
+                                        <span className="text-sm text-surface-800 font-medium">{listing.totalRentals ?? 0} {listing.totalRentals === 1 ? t("rental") : t("rentals")}</span>
                                         {listing.rating?.count > 0 && (
                                             <span className="text-sm text-amber-500 font-bold">⭐ {listing.rating.average}</span>
                                         )}
@@ -113,10 +115,10 @@ export default function MyListingsPage() {
                                 </div>
                                 <div className="flex items-center gap-2 flex-shrink-0">
                                     <Link aria-label={"View " + listing.title} to={`/listings/${listing.slug || listing._id}`} className="p-2 rounded-lg btn-ghost text-surface-700 hover:text-primary-500 font-bold border-white/50">
-                                        <Eye className="w-4 h-4" /> View
+                                        <Eye className="w-4 h-4" /> {t("View")}
                                     </Link>
                                     <Link aria-label={"Edit " + listing.title} to={`/listings/${listing._id}/edit`} className="p-2 rounded-lg btn-ghost text-surface-700 hover:text-primary-500 font-bold border-white/50">
-                                        <Edit className="w-4 h-4" /> Edit
+                                        <Edit className="w-4 h-4" /> {t("Edit")}
                                     </Link>
                                     <DeleteAction name={listing.title} onDelete={() => handleDelete(listing._id)} />
                                 </div>

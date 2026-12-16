@@ -1,21 +1,24 @@
+import { useLanguage } from '../../context/LanguageContext';
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../../api';
 import Panel from '../ui/Panel';
 
 export default function Pickup({ booking, isOwner, onUpdate }) {
+    const { t } = useLanguage();
     const [open, setOpen] = useState(false);
     const confirmed = booking.handoverConfirmedAt || booking.timeline?.some(event => event.status === 'handover_confirmed');
-    if (confirmed) return <p className="font-semibold">Pickup confirmed</p>;
+    if (confirmed) return <p className="font-semibold">{t("Pickup confirmed")}</p>;
     if (booking.extensionOf || booking.paymentStatus !== 'paid' || !['confirmed', 'active'].includes(booking.status)) return null;
 
     return <Panel title={'Pickup · ' + booking.listing?.title} open={open} onOpenChange={setOpen}
-        trigger={<button className="btn-primary">{isOwner ? 'Show pickup code' : 'Confirm pickup'}</button>}>
+        trigger={<button className="btn-primary">{isOwner ? t("Show pickup code") : t("Confirm pickup")}</button>}>
         <PickupForm bookingId={booking._id} owner={isOwner} done={() => { setOpen(false); onUpdate(); }} />
     </Panel>;
 }
 
 function PickupForm({ bookingId, owner, done }) {
+    const { t } = useLanguage();
     const [code, setCode] = useState('');
     const [expiry, setExpiry] = useState('');
     const [error, setError] = useState('');
@@ -75,14 +78,14 @@ function PickupForm({ bookingId, owner, done }) {
             {window.BarcodeDetector && <label className="block">Read QR from camera or photo
                 <input className="block w-full" type="file" accept="image/*" disabled={busy} onChange={scan} />
             </label>}
-            <label className="block">Pickup code
+            <label className="block">{t("Pickup code")}
                 <textarea className="input-dark w-full p-3" required value={code} autoComplete="off" spellCheck={false}
                     onChange={e => setCode(e.target.value)} />
             </label>
         </>}
         {error && <p role="alert">{error}</p>}
         <button className="btn-primary" disabled={busy || (!owner && !code.trim())}>
-            {busy ? 'Please wait…' : owner ? (code ? 'Generate fresh code' : 'Generate pickup code') : 'I received this item'}
+            {busy ? t("Please wait…") : owner ? (code ? 'Generate fresh code' : t("Generate pickup code")) : t("I received this item")}
         </button>
     </form>;
 }

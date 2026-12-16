@@ -26,13 +26,13 @@ export default function AccountLinks({ admin }) {
 
     return <div className="account-links">
         {groups.map(([heading, links]) => <section key={heading}>
-            <h2>{heading}</h2>
+            <h2>{t(heading)}</h2>
             {links.map(([to, Icon, label]) => {
                 const active = to.startsWith('/bookings')
                     ? pathname === '/bookings' && (hosting ? to.includes('?') && new URLSearchParams(search).get('status') === 'pending' : to === '/bookings')
                     : pathname === to;
                 return <Link key={to} to={to} aria-current={active ? 'page' : undefined}>
-                    <Icon size={17} aria-hidden="true" />{label}
+                    <Icon size={17} aria-hidden="true" />{t(label)}
                 </Link>;
             })}
         </section>)}

@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { listingsAPI } from '../api';
@@ -9,6 +10,7 @@ import { CATEGORY_NAMES as CATEGORIES, CONDITION_NAMES as CONDITIONS } from '../
 import CustomDropdown from '../components/common/CustomDropdown';
 
 export default function EditListingPage() {
+    const { t } = useLanguage();
     const { id } = useParams();
     const navigate = useNavigate();
     const [step, setStep] = useState(0);
@@ -213,7 +215,7 @@ export default function EditListingPage() {
             toast.success('Listing updated successfully! ✓');
             navigate(`/listings/${id}`);
         } catch (err) {
-            const msg = err.response?.data?.message || 'Failed to update listing. Please check your inputs.';
+            const msg = t(err.response?.data?.message || 'Failed to update listing. Please check your inputs.');
             toast.error(msg, { duration: 5000 });
         } finally {
             setSaving(false);
@@ -248,13 +250,13 @@ export default function EditListingPage() {
         <div className="min-h-screen py-10 px-4">
             <div className="max-w-3xl mx-auto">
                 <Link to="/my-listings" className="inline-flex items-center gap-2 text-surface-800 hover:text-primary-500 font-bold mb-6 transition-colors">
-                    <ChevronLeft className="w-4 h-4" /> Back to My Listings
+                    <ChevronLeft className="w-4 h-4" /> {t("Back to My Listings")}
                 </Link>
 
                 {/* Header */}
                 <div className="text-center mb-10">
-                    <h1 className="font-display text-3xl font-bold text-surface-950 mb-2">Edit Listing</h1>
-                    <p className="text-surface-800 font-medium">Keep your listing details up to date</p>
+                    <h1 className="font-display text-3xl font-bold text-surface-950 mb-2">{t("Edit Listing")}</h1>
+                    <p className="text-surface-800 font-medium">{t("Keep your listing details up to date")}</p>
                 </div>
 
                 {/* Step progress */}
@@ -264,7 +266,7 @@ export default function EditListingPage() {
                             <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all flex-shrink-0 ${i < step ? 'bg-primary-500 text-white shadow-md shadow-primary-500/20' : i === step ? 'btn-primary relative shadow-lg shadow-primary-500/30' : 'glass text-surface-800 border-white/40'}`}>
                                 {i < step ? <CheckCircle className="w-4 h-4" /> : <span className={i === step ? 'relative z-10' : ''}>{i + 1}</span>}
                             </div>
-                            <span className={`text-sm hidden sm:block font-bold ${i === step ? 'text-primary-500' : 'text-surface-800'}`}>{label}</span>
+                            <span className={`text-sm hidden sm:block font-bold ${i === step ? 'text-primary-500' : 'text-surface-800'}`}>{t(label)}</span>
                             {i < steps.length - 1 && <div className={`flex-1 h-0.5 ${i < step ? 'bg-primary-500' : 'bg-primary-500/10'}`} />}
                         </div>
                     ))}
@@ -275,24 +277,24 @@ export default function EditListingPage() {
                     {step === 0 && (
                         <div className="space-y-5">
                             <h2 className="text-xl font-bold text-surface-950 flex items-center gap-2">
-                                <Info className="w-5 h-5 text-primary-500" /> Basic Information
+                                <Info className="w-5 h-5 text-primary-500" /> {t("Basic Information")}
                             </h2>
                             <div>
-                                <label className="block text-sm font-bold text-surface-800 mb-2">Title <span className="text-primary-500">*</span></label>
+                                <label className="block text-sm font-bold text-surface-800 mb-2">{t("Title")} <span className="text-primary-500">*</span></label>
                                 <input
                                     value={form.title}
                                     onChange={e => { update('title', e.target.value); setErrors(prev => ({ ...prev, title: '' })); }}
-                                    placeholder="e.g. Sony A7III Mirrorless Camera"
+                                    placeholder={t("e.g. Sony A7III Mirrorless Camera")}
                                     className={`w-full px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white transition-all font-medium ${errors.title ? 'border-red-400 ring-2 ring-red-100' : 'border-primary-500/10'}`}
                                 />
                                 <FieldError field="title" />
                             </div>
                             <div>
-                                <label className="block text-sm font-bold text-surface-800 mb-2">Description <span className="text-primary-500">*</span></label>
+                                <label className="block text-sm font-bold text-surface-800 mb-2">{t("Description")} <span className="text-primary-500">*</span></label>
                                 <textarea
                                     value={form.description}
                                     onChange={e => { update('description', e.target.value); setErrors(prev => ({ ...prev, description: '' })); }}
-                                    placeholder="Describe your item..."
+                                    placeholder={t("Describe your item...")}
                                     rows={5}
                                     className={`w-full px-4 py-3 rounded-xl input-dark text-sm resize-none bg-white/60 focus:bg-white transition-all font-medium ${errors.description ? 'border-red-400 ring-2 ring-red-100' : 'border-primary-500/10'}`}
                                 />
@@ -300,29 +302,29 @@ export default function EditListingPage() {
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Category <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Category")} <span className="text-primary-500">*</span></label>
                                     <div className="relative">
                                         <select
                                             value={form.category}
                                             onChange={e => { update('category', e.target.value); setErrors(prev => ({ ...prev, category: '' })); }}
                                             className={`w-full px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white transition-all font-medium appearance-none pr-10 ${errors.category ? 'border-red-400 ring-2 ring-red-100' : ''}`}
                                         >
-                                            <option value="">Select a category</option>
-                                            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                                            <option value="">{t("Select a category")}</option>
+                                            {CATEGORIES.filter(c => c !== "Other" || form.category === "Other").map(c => <option key={c} value={c}>{t(c)}</option>)}
                                         </select>
                                         <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-700 pointer-events-none" />
                                     </div>
                                     <FieldError field="category" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Condition <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Condition")} <span className="text-primary-500">*</span></label>
                                     <div className="relative">
                                         <select
                                             value={form.condition}
                                             onChange={e => { update('condition', e.target.value); setErrors(prev => ({ ...prev, condition: '' })); }}
                                             className={`w-full px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white transition-all font-medium appearance-none pr-10 ${errors.condition ? 'border-red-400 ring-2 ring-red-100' : ''}`}
                                         >
-                                            <option value="">Select condition</option>
+                                            <option value="">{t("Select condition")}</option>
                                             {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
                                         </select>
                                         <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-700 pointer-events-none" />
@@ -332,7 +334,7 @@ export default function EditListingPage() {
                             </div>
                             <div>
                                 <div className="flex items-center justify-between mb-2">
-                                    <label className="block text-sm font-bold text-surface-800">Images <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800">{t("Images")} <span className="text-primary-500">*</span></label>
                                     <span className="text-xs text-surface-700 font-medium">{form.images.filter(i => i.url).length}/5 uploaded</span>
                                 </div>
 
@@ -343,13 +345,13 @@ export default function EditListingPage() {
                                             <img src={img.url} alt={img.alt || form.title || 'listing'} className="w-full h-full object-cover" onError={(e) => { e.target.onerror = null; e.target.src = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22400%22%3E%3Crect fill=%22%23fff3d0%22 width=%22400%22 height=%22400%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 font-size=%2214%22 text-anchor=%22middle%22 fill=%22%23de6b6b%22 font-family=%22sans-serif%22%3ENo preview%3C/text%3E%3C/svg%3E'; }} />
                                             <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                                             {i === 0 && (
-                                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-primary-500 text-white text-[9px] font-bold uppercase tracking-wider shadow-sm">Cover</span>
+                                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-primary-500 text-white text-[9px] font-bold uppercase tracking-wider shadow-sm">{t("Cover")}</span>
                                             )}
                                             <button
                                                 type="button"
                                                 onClick={() => removeImage(form.images.findIndex(x => x.url === img.url))}
                                                 className="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 text-red-500 hover:bg-white shadow-sm opacity-0 group-hover:opacity-100 transition-all"
-                                                title="Remove image"
+                                                title={t("Remove image")}
                                             >
                                                 <X className="w-3.5 h-3.5" />
                                             </button>
@@ -358,7 +360,7 @@ export default function EditListingPage() {
                                     {form.images.filter(img => img.url).length < 5 && (
                                         <label className="aspect-square rounded-2xl border-2 border-dashed border-primary-500/20 hover:border-primary-500/40 hover:bg-primary-500/5 transition-all flex flex-col items-center justify-center gap-2 cursor-pointer text-surface-800">
                                             <Upload className={`w-7 h-7 text-primary-500 ${uploading ? 'animate-bounce' : ''}`} />
-                                            <span className="text-xs font-bold uppercase tracking-wider">{uploading ? 'Uploading...' : 'Upload'}</span>
+                                            <span className="text-xs font-bold uppercase tracking-wider">{uploading ? t("Uploading...") : t("Upload")}</span>
                                             <input
                                                 ref={fileInputRef}
                                                 type="file"
@@ -375,7 +377,7 @@ export default function EditListingPage() {
                                 {form.images.filter(img => img.url).length === 0 && (
                                     <p className="text-xs text-surface-700 mt-1 font-medium flex items-center gap-1.5">
                                         <ImageIcon className="w-3.5 h-3.5 text-primary-500" />
-                                        Upload at least one clear image. Max 5 images, 5MB each. First image becomes the cover.
+                                        {t("Upload at least one clear image. Max 5 images, 5MB each. First image becomes the cover.")}
                                     </p>
                                 )}
                                 {errors.images && (
@@ -411,7 +413,7 @@ export default function EditListingPage() {
                                                     type="button"
                                                     onClick={() => removeImage(i)}
                                                     className="p-2 rounded-lg text-surface-700 hover:text-red-500 hover:bg-red-50 transition-colors"
-                                                    title="Remove"
+                                                    title={t("Remove")}
                                                 >
                                                     <X className="w-3.5 h-3.5" />
                                                 </button>
@@ -434,11 +436,11 @@ export default function EditListingPage() {
                     {step === 1 && (
                         <div className="space-y-5">
                             <h2 className="text-xl font-bold text-surface-950 flex items-center gap-2">
-                                <DollarSign className="w-5 h-5 text-primary-500" /> Pricing
+                                <DollarSign className="w-5 h-5 text-primary-500" /> {t("Pricing")}
                             </h2>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Price Per Day (₹) <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Price Per Day (₹)")} <span className="text-primary-500">*</span></label>
                                     <div className="relative">
                                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-700 font-bold text-sm">₹</span>
                                         <input
@@ -452,7 +454,7 @@ export default function EditListingPage() {
                                     <FieldError field="pricePerDay" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Security Deposit (₹)</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Security Deposit (₹)")}</label>
                                     <div className="relative">
                                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-700 font-bold text-sm">₹</span>
                                         <input
@@ -468,7 +470,7 @@ export default function EditListingPage() {
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Min Rental Days <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Min Rental Days")} <span className="text-primary-500">*</span></label>
                                     <input
                                         type="number"
                                         value={form.minRentalDays}
@@ -479,7 +481,7 @@ export default function EditListingPage() {
                                     <FieldError field="minRentalDays" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Max Rental Days <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Max Rental Days")} <span className="text-primary-500">*</span></label>
                                     <input
                                         type="number"
                                         value={form.maxRentalDays}
@@ -497,16 +499,16 @@ export default function EditListingPage() {
                     {step === 2 && (
                         <div className="space-y-5">
                             <h2 className="text-xl font-bold text-surface-950 flex items-center gap-2">
-                                <MapPin className="w-5 h-5 text-primary-500" /> Location
+                                <MapPin className="w-5 h-5 text-primary-500" /> {t("Location")}
                             </h2>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">State <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("State")} <span className="text-primary-500">*</span></label>
                                     <CustomDropdown
                                         value={form.location.state}
                                         onChange={(v) => handleStateChange(v)}
                                         options={STATES}
-                                        placeholder="Select State"
+                                        placeholder={t("Select State")}
                                         icon={MapPin}
                                         error={!!errors['location.state']}
                                         searchable={true}
@@ -515,12 +517,12 @@ export default function EditListingPage() {
                                     <FieldError field="location.state" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">City <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("City")} <span className="text-primary-500">*</span></label>
                                     <CustomDropdown
                                         value={form.location.city}
                                         onChange={(v) => handleCityChange(v)}
                                         options={availableCities}
-                                        placeholder={form.location.state ? 'Select City' : 'Select State first'}
+                                        placeholder={form.location.state ? t("Select City") : t("Select State first")}
                                         icon={MapPin}
                                         error={!!errors['location.city']}
                                         disabled={!form.location.state}
@@ -530,17 +532,17 @@ export default function EditListingPage() {
                                     <FieldError field="location.city" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Full Address</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Full Address")}</label>
                                     <input
                                         value={form.location.address}
                                         onChange={e => { updateNested('location', 'address', e.target.value); setErrors(prev => ({ ...prev, 'location.address': '' })); }}
-                                        placeholder="Street / Area / Landmark"
+                                        placeholder={t("Street / Area / Landmark")}
                                         className="w-full px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium"
                                     />
                                     <FieldError field="location.address" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Pincode</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Pincode")}</label>
                                     <input
                                         value={form.location.pincode}
                                         onChange={e => { updateNested('location', 'pincode', e.target.value); setErrors(prev => ({ ...prev, 'location.pincode': '' })); }}
@@ -555,7 +557,7 @@ export default function EditListingPage() {
                                 <div className="glass rounded-xl p-4 border border-primary-500/20 bg-primary-500/5">
                                     <p className="text-sm text-surface-800 font-medium flex items-center gap-2">
                                         <MapPin className="w-4 h-4 text-primary-500" />
-                                        Selected: <span className="text-primary-500 font-bold">{form.location.city}, {form.location.state}</span>
+                                        {t("Selected:")} <span className="text-primary-500 font-bold">{form.location.city}, {form.location.state}</span>
                                     </p>
                                 </div>
                             )}
@@ -569,7 +571,7 @@ export default function EditListingPage() {
                                 <Tag className="w-5 h-5 text-primary-500" /> Features & Tags
                             </h2>
                             <div>
-                                <label className="block text-sm font-bold text-surface-800 mb-2">Features</label>
+                                <label className="block text-sm font-bold text-surface-800 mb-2">{t("Features")}</label>
                                 <div className="flex gap-2 mb-2">
                                     <input value={featureInput} onChange={e => setFeatureInput(e.target.value)} className="flex-1 px-4 py-2.5 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium" placeholder="Press Enter to add" onKeyDown={e => e.key === 'Enter' && addFeature()} />
                                     <button onClick={addFeature} className="px-4 py-2.5 btn-primary rounded-xl text-sm relative z-10"><Plus className="w-4 h-4 relative z-10" /></button>
@@ -585,9 +587,9 @@ export default function EditListingPage() {
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-sm font-bold text-surface-800 mb-2">Tags</label>
+                                <label className="block text-sm font-bold text-surface-800 mb-2">{t("Tags")}</label>
                                 <div className="flex gap-2 mb-2">
-                                    <input value={tagInput} onChange={e => setTagInput(e.target.value)} className="flex-1 px-4 py-2.5 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium" placeholder="e.g. sony, camera" onKeyDown={e => e.key === 'Enter' && addTag()} />
+                                    <input value={tagInput} onChange={e => setTagInput(e.target.value)} className="flex-1 px-4 py-2.5 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium" placeholder={t("e.g. sony, camera")} onKeyDown={e => e.key === 'Enter' && addTag()} />
                                     <button onClick={addTag} className="px-4 py-2.5 btn-primary rounded-xl text-sm relative z-10"><Plus className="w-4 h-4 relative z-10" /></button>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
@@ -604,15 +606,15 @@ export default function EditListingPage() {
 
                     {/* Navigation */}
                     <div className="flex items-center justify-between mt-8 pt-6 border-t border-primary-500/10">
-                        <button onClick={() => setStep(s => s - 1)} disabled={step === 0} className="px-6 py-2.5 rounded-xl btn-ghost text-sm font-bold disabled:opacity-40">← Back</button>
+                        <button onClick={() => setStep(s => s - 1)} disabled={step === 0} className="px-6 py-2.5 rounded-xl btn-ghost text-sm font-bold disabled:opacity-40">{t("← Back")}</button>
                         {step < steps.length - 1 ? (
                             <button onClick={handleNext} className="px-6 py-2.5 rounded-xl btn-primary text-sm font-semibold relative z-10">
-                                <span className="relative z-10">Next →</span>
+                                <span className="relative z-10">{t("Next →")}</span>
                             </button>
                         ) : (
                             <button onClick={handleSubmit} disabled={saving} className="flex items-center gap-2 px-6 py-2.5 rounded-xl btn-primary text-sm font-semibold relative z-10 disabled:opacity-70 shadow-lg shadow-primary-500/20">
                                 <Save className="w-4 h-4 relative z-10" />
-                                <span className="relative z-10">{saving ? 'Saving...' : 'Save Changes'}</span>
+                                <span className="relative z-10">{saving ? t("Saving...") : t("Save Changes")}</span>
                             </button>
                         )}
                     </div>

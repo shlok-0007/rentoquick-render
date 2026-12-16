@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check, Search, MapPin } from 'lucide-react';
 
@@ -31,6 +32,7 @@ export default function CustomDropdown({
     id,
     ariaLabel,
 }) {
+    const { t } = useLanguage();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const ref = useRef(null);
@@ -131,7 +133,7 @@ export default function CustomDropdown({
                                     ref={searchRef}
                                     value={query}
                                     onChange={e => setQuery(e.target.value)}
-                                    placeholder="Search..."
+                                    placeholder={t("Search...")}
                                     className="w-full pl-8 pr-3 py-2 rounded-lg text-xs input-dark bg-white/80"
                                 />
                             </div>

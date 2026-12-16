@@ -1,13 +1,14 @@
 import { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
 import en from '../i18n/en.json';
 import hi from '../i18n/hi.json';
+import hindiLabels from '../i18n/hi-labels.json';
 
 const LanguageContext = createContext(null);
 
 const translations = { en, hi };
 
 export const LanguageProvider = ({ children }) => {
-    const [lang, setLang] = useState(localStorage.getItem('rq_lang') || 'en');
+    const [lang, setLang] = useState(() => localStorage.getItem('rq_lang') === 'hi' ? 'hi' : 'en');
 
     useEffect(() => {
         localStorage.setItem('rq_lang', lang);
@@ -15,16 +16,9 @@ export const LanguageProvider = ({ children }) => {
     }, [lang]);
 
     const t = useCallback((path) => {
-        const keys = path.split('.');
-        let result = translations[lang];
-        for (const key of keys) {
-            if (result[key]) {
-                result = result[key];
-            } else {
-                return path; // Fallback to key name
-            }
-        }
-        return result;
+        if (lang === 'hi' && Object.hasOwn(hindiLabels, path)) return hindiLabels[path];
+        const lookup = dictionary => path.split('.').reduce((value, key) => value?.[key], dictionary);
+        return lookup(translations[lang]) ?? lookup(en) ?? path;
     }, [lang]);
 
     const value = useMemo(() => ({ lang, setLang, t }), [lang, t]);

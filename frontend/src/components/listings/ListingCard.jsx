@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import ListingImage from '../common/ListingImage';
 import QuickPreview from './QuickPreview';
 import { Star, MapPin, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -10,6 +11,7 @@ import { getThumbnailUrl } from '../../lib/cloudinary';
 import toast from 'react-hot-toast';
 
 export default function ListingCard({ listing, resultsUrl, wishlist: propWishlist, startDate, endDate }) {
+    const { t } = useLanguage();
     const { isAuthenticated, user, updateUser } = useAuth();
     const currentWishlist = propWishlist || user?.wishlist;
     const [wishlisted, setWishlisted] = useState(Boolean(currentWishlist?.includes(listing._id)));
@@ -74,9 +76,9 @@ export default function ListingCard({ listing, resultsUrl, wishlist: propWishlis
                 <p className="flex gap-1 items-center my-1 text-sm text-surface-600">
                     <MapPin size={14} />{[listing.location?.city, listing.location?.state].filter(Boolean).join(', ')}
                 </p>
-                <p><strong>{formatINR(listing.pricePerDay)}</strong> / day</p>
-                {listing.securityDeposit > 0 && <p className="text-sm text-surface-600">{formatINR(listing.securityDeposit)} deposit</p>}
-                {listing.availability?.isAvailable === false && <span className="text-amber-800">Unavailable</span>}
+                <p><strong>{formatINR(listing.pricePerDay)}</strong> {t("/ day")}</p>
+                {listing.securityDeposit > 0 && <p className="text-sm text-surface-600">{formatINR(listing.securityDeposit)} {t("deposit")}</p>}
+                {listing.availability?.isAvailable === false && <span className="text-amber-800">{t("Unavailable")}</span>}
             </Link>
             {photos.length > 1 && <div className="card-pager">
                 <button aria-label={'Previous photo of ' + listing.title} onClick={() => move(-1)}><ChevronLeft /></button>

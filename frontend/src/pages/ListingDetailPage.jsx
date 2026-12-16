@@ -23,6 +23,7 @@ import AvailabilityCalendar from '../components/listing/AvailabilityCalendar';
 import ImageLightbox from '../components/common/ImageLightbox';
 
 function StarRating({ rating, count }) {
+    const { t } = useLanguage();
     return (
         <div className="flex items-center gap-2">
             <div className="flex">
@@ -30,7 +31,7 @@ function StarRating({ rating, count }) {
                     <Star key={s} className={`w-4 h-4 ${s <= Math.round(rating) ? 'text-amber-400' : 'text-surface-200'}`} fill={s <= Math.round(rating) ? 'currentColor' : 'none'} />
                 ))}
             </div>
-            <span className="text-sm text-surface-600 font-bold">{rating} <span className="text-surface-400 font-medium">({count} reviews)</span></span>
+            <span className="text-sm text-surface-600 font-bold">{rating} <span className="text-surface-400 font-medium">({count} {t('reviews')})</span></span>
         </div>
     );
 }
@@ -375,7 +376,7 @@ export default function ListingDetailPage() {
         </div>
     );
 
-    if (!listing) return <Retry onRetry={retry}>Listing unavailable. <Link to="/listings">Browse rentals</Link></Retry>;
+    if (!listing) return <Retry onRetry={retry}>{t("Listing unavailable.")} <Link to="/listings">{t("Browse rentals")}</Link></Retry>;
 
     const isOwner = user?._id === listing.owner?._id;
     const images = listing.images?.length ? listing.images : [{ url: '', alt: listing.title }];
@@ -386,20 +387,20 @@ export default function ListingDetailPage() {
                             <div className="flex flex-wrap gap-3 items-baseline justify-between mb-8">
                                 <div>
                                     <span className="text-4xl font-black text-surface-900">{formatINR(listing.pricePerDay)}</span>
-                                    <span className="text-surface-500 font-bold ml-1">/ day</span>
+                                    <span className="text-surface-500 font-bold ml-1">{t("/ day")}</span>
                                 </div>
                                 <div className="text-right">
-                                    <p className="text-[10px] font-black text-primary-600 uppercase tracking-widest">Security Deposit</p>
+                                    <p className="text-[10px] font-black text-primary-600 uppercase tracking-widest">{t("Security Deposit")}</p>
                                     <p className="text-sm font-bold text-surface-500 font-mono">{formatINR(listing.securityDeposit)}</p>
                                 </div>
                             </div>
 
                             {!isOwner && (
                                 <div className="space-y-6">
-                                    {isAuthenticated && bookedDates === null && <Retry onRetry={refreshDates}>Could not confirm availability.</Retry>}
+                                    {isAuthenticated && bookedDates === null && <Retry onRetry={refreshDates}>{t("Could not confirm availability.")}</Retry>}
                                     <div id="rental-dates" className="grid scroll-mt-28 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                                         <div className="space-y-2">
-                                            <label htmlFor="pickup-date" className="text-sm font-semibold text-surface-800">Pickup date</label>
+                                            <label htmlFor="pickup-date" className="text-sm font-semibold text-surface-800">{t("Pickup date")}</label>
                                             <input
                                                 type="date"
                                                 id="pickup-date"
@@ -410,7 +411,7 @@ export default function ListingDetailPage() {
                                             />
                                         </div>
                                         <div className="space-y-2">
-                                            <label htmlFor="return-date" className="text-sm font-semibold text-surface-800">Return date</label>
+                                            <label htmlFor="return-date" className="text-sm font-semibold text-surface-800">{t("Return date")}</label>
                                             <input
                                                 type="date"
                                                 id="return-date"
@@ -424,7 +425,7 @@ export default function ListingDetailPage() {
 
                                     {/* Coupon Section */}
                                     <div className="p-4 bg-primary-50/50 rounded-3xl border border-primary-100/50">
-                                        <label htmlFor="checkout-coupon" className="mb-2 block text-sm font-semibold text-primary-800">Discount code</label>
+                                        <label htmlFor="checkout-coupon" className="mb-2 block text-sm font-semibold text-primary-800">{t("Discount code")}</label>
                                         <div className="flex gap-2">
                                             <div className="relative min-w-0 flex-1">
                                                 <Ticket className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-primary-400" />
@@ -445,10 +446,10 @@ export default function ListingDetailPage() {
                                                     disabled={validatingCoupon || !couponCode.trim() || !quote || bookingLoading}
                                                     className="bg-primary-600 text-white px-4 rounded-xl text-[10px] font-black uppercase hover:bg-primary-700 disabled:opacity-50 transition-colors"
                                                 >
-                                                    {validatingCoupon ? 'Checking…' : 'Apply'}
+                                                    {validatingCoupon ? t('Checking…') : t("Apply")}
                                                 </button>
                                             ) : (
-                                                <button onClick={() => { setAppliedCoupon(null); }} className="text-red-500 text-[10px] font-bold underline">Remove</button>
+                                                <button onClick={() => { setAppliedCoupon(null); }} className="text-red-500 text-[10px] font-bold underline">{t("Remove")}</button>
                                             )}
                                         </div>
                                     </div>
@@ -456,10 +457,10 @@ export default function ListingDetailPage() {
                                     {couponError && <p id="checkout-coupon-error" role="alert" className="text-sm text-red-700">{couponError}</p>}
                                     {checkoutNotice?.key === checkoutKey && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{checkoutNotice.message}</p>}
                                     {totalDays > 0 ? (
-                                        <section aria-label="Checkout quote" className="space-y-3" aria-busy={isAuthenticated && !quote && !quoteError}>
+                                        <section aria-label={t("Checkout quote")} className="space-y-3" aria-busy={isAuthenticated && !quote && !quoteError}>
                                             <div>
                                                 <h3 className="font-semibold text-surface-950">{listing.title}</h3>
-                                                <p className="text-sm text-surface-700">{formatRentalDate(startDate)} – {formatRentalDate(endDate)} · {totalDays} {totalDays === 1 ? 'day' : 'days'}</p>
+                                                <p className="text-sm text-surface-700">{formatRentalDate(startDate)} – {formatRentalDate(endDate)} · {totalDays} {totalDays === 1 ? t("day") : t("days")}</p>
                                             </div>
                                             {quote ? <PriceSummary pricing={quote.pricing} /> : isAuthenticated ? (
                                                 <div role="status" className="rounded-lg border border-surface-200 p-3 text-sm">
@@ -467,7 +468,7 @@ export default function ListingDetailPage() {
                                                     {quoteError && (quoteResult.blocked ? <a className="underline" href="#rental-dates">Edit rental dates</a>
                                                         : <button type="button" className="underline" onClick={() => refreshQuote(value => value + 1)}>Retry quote</button>)}
                                                 </div>
-                                            ) : <p className="text-sm text-surface-700">Sign in to check availability and see your total.</p>}
+                                            ) : <p className="text-sm text-surface-700">{t("Sign in to check availability and see your total.")}</p>}
                                         </section>
                                     ) : <p className="text-sm text-surface-700">Choose pickup and return dates to see your quote.</p>}
                                     {startDate && endDate && totalDays === 0 && <p className="text-sm text-red-700" role="status">Return date must be after pickup.</p>}
@@ -485,13 +486,13 @@ export default function ListingDetailPage() {
                                         ) : (
                                             <Zap className="w-6 h-6 group-hover:scale-110 transition-transform" />
                                         )}
-                                        {bookingLoading ? (bookingPhase || 'Processing…') : isAuthenticated ? (quote ? 'Pay ' + formatINR(quote.pricing.totalAmount) : 'Reserve and pay') : 'Sign in to reserve'}
+                                        {bookingLoading ? ((bookingPhase && t(bookingPhase)) || t('Processing…')) : isAuthenticated ? (quote ? t('Pay') + ' ' + formatINR(quote.pricing.totalAmount) : t('Reserve and pay')) : t("Sign in to reserve")}
                                     </button>
 
                                     {/* Secure-payment hint shown above the existing "won't be charged yet" line */}
                                     <div className="flex items-center justify-center gap-1.5 text-[10px] text-surface-500 font-bold">
                                         <Lock className="w-3 h-3 text-emerald-500" />
-                                        <span>Checkout with Razorpay</span>
+                                        <span>{t("Checkout with Razorpay")}</span>
                                         <CreditCard className="w-3 h-3 text-primary-500" />
                                     </div>
 
@@ -507,7 +508,7 @@ export default function ListingDetailPage() {
                             </div>
                             <div>
                                 <p className="text-xs font-black text-emerald-900 uppercase tracking-tight">Pickup and return</p>
-                                <p className="text-[10px] font-bold text-emerald-700">Record the item’s condition at handover and keep your booking details available.</p>
+                                <p className="text-[10px] font-bold text-emerald-700">{t("Record the item’s condition at handover and keep your booking details available.")}</p>
                             </div>
                         </div>
                     </div>
@@ -520,7 +521,7 @@ export default function ListingDetailPage() {
                 event.preventDefault();
                 navigate(-1);
             }}>
-                <span aria-hidden="true">←</span> {resultsUrl ? 'Back to results' : 'Browse rentals'}
+                <span aria-hidden="true">←</span> {resultsUrl ? t("Back to results") : t("Browse rentals")}
             </Link>
             <div className="grid lg:grid-cols-3 gap-12">
                 {/* Left side: Content */}
@@ -559,7 +560,7 @@ export default function ListingDetailPage() {
                         {/* Click-to-zoom hint badge */}
                         <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 backdrop-blur-md text-surface-700 text-[10px] font-black uppercase tracking-widest border border-white/60 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity pointer-events-none">
                             <ChevronRight className="w-3 h-3" />
-                            <span>Click to enlarge</span>
+                            <span>{t("Click to enlarge")}</span>
                         </div>
 
                         {images.length > 1 && (
@@ -615,11 +616,11 @@ export default function ListingDetailPage() {
                         <div>
                             <div className="flex items-center gap-3 mb-4">
                                 <span className="bg-primary-50 text-primary-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-primary-100">
-                                    {listing.category}
+                                    {t(listing.category)}
                                 </span>
                                 {listing.availability?.isAvailable ? (
                                     <span className="flex items-center gap-1.5 text-xs font-bold text-green-600 bg-green-50 px-3 py-1 rounded-full border border-green-100">
-                                        <CheckCircle className="w-3.5 h-3.5" /> Available Now
+                                        <CheckCircle className="w-3.5 h-3.5" /> {t("Available Now")}
                                     </span>
                                 ) : (
                                     <span className="flex items-center gap-1.5 text-xs font-bold text-red-600 bg-red-50 px-3 py-1 rounded-full border border-red-100">
@@ -638,29 +639,24 @@ export default function ListingDetailPage() {
 
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                             {[
-                                { icon: Tag, label: 'Condition', val: listing.condition },
+                                { icon: Tag, label: 'Condition', val: t(listing.condition) },
                                 { icon: Package, label: 'Rentals', val: listing.totalRentals ?? 0 },
                                 { icon: Eye, label: 'Views', val: (listing.views || 0).toLocaleString() },
-                                { icon: Clock, label: 'Min. Rent', val: (listing.availability?.minRentalDays || 1) + (listing.availability?.minRentalDays > 1 ? ' days' : ' day') },
+                                { icon: Clock, label: 'Min. Rent', val: (listing.availability?.minRentalDays || 1) + ' ' + t(listing.availability?.minRentalDays > 1 ? 'days' : 'day') },
                             ].map((item, i) => (
                                 <div key={i} className="bg-white p-4 rounded-2xl border border-surface-100 flex flex-col gap-1 shadow-sm">
                                     <div className="flex items-center gap-2 text-surface-400">
                                         <item.icon className="w-4 h-4" />
-                                        <span className="text-[10px] font-black uppercase tracking-widest">{item.label}</span>
+                                        <span className="text-[10px] font-black uppercase tracking-widest">{t(item.label)}</span>
                                     </div>
                                     <span className={`text-sm font-bold text-surface-950`}>{item.val}</span>
                                 </div>
                             ))}
                         </div>
 
-                        {/* Guarantee strip moved below to balance the layout */}
-                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-4 py-2 rounded-2xl border border-emerald-100 w-fit">
-                            <Shield className="w-4 h-4" />
-                            Pickup and return — Guaranteed
-                        </div>
 
                         <div className="pt-6 border-t border-surface-100">
-                            <h2 className="text-xl font-black text-surface-900 mb-4">{t('common.description')}</h2>
+                            <h2 className="text-xl font-black text-surface-900 mb-4">{t('Description')}</h2>
                             <p className="text-surface-600 leading-relaxed text-lg">{listing.description}</p>
                         </div>
                     </div>
@@ -668,12 +664,12 @@ export default function ListingDetailPage() {
                     {/* Calendar Section */}
                     <div className="pt-10 border-t border-surface-100">
                         <h2 className="text-xl font-black text-surface-900 mb-6 flex items-center gap-3">
-                            <Calendar className="w-6 h-6 text-primary-500" /> Availability Calendar
+                            <Calendar className="w-6 h-6 text-primary-500" /> {t("Availability Calendar")}
                         </h2>
                         <div className="max-w-md">
-                            {isAuthenticated ? (bookedDates ? <AvailabilityCalendar bookedDates={bookedDates} /> : bookedDates === null ? <Retry onRetry={refreshDates}>Availability unavailable.</Retry> : <p role="status">Checking dates…</p>) : (
+                            {isAuthenticated ? (bookedDates ? <AvailabilityCalendar bookedDates={bookedDates} /> : bookedDates === null ? <Retry onRetry={refreshDates}>{t("Availability unavailable.")}</Retry> : <p role="status">{t("Checking dates…")}</p>) : (
                                 <Link className="text-primary-500 underline" to="/login" state={{ from: returnPath }}>
-                                    Sign in to see reserved dates
+                                    {t("Sign in to see reserved dates")}
                                 </Link>
                             )}
                         </div>
@@ -683,7 +679,7 @@ export default function ListingDetailPage() {
                     <div className="bg-gradient-to-br from-surface-900 to-black rounded-[2rem] p-8 text-white relative overflow-hidden group">
                         <div className="absolute top-0 right-0 w-64 h-64 bg-primary-500/10 rounded-full blur-3xl -mr-32 -mt-32" />
                         <div className="relative z-10">
-                            <h2 className="text-lg font-bold mb-6 text-primary-200 tracking-widest uppercase">Owner</h2>
+                            <h2 className="text-lg font-bold mb-6 text-primary-200 tracking-widest uppercase">{t("Owner")}</h2>
                             <div className="flex flex-wrap items-center gap-3 sm:gap-6">
                                 <div className="w-20 h-20 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/20 flex items-center justify-center text-3xl font-black shadow-2xl">
                                     {listing.owner?.name?.[0]?.toUpperCase()}
@@ -691,23 +687,23 @@ export default function ListingDetailPage() {
                                 <div className="flex-1">
                                     <h3 className="text-2xl font-black mb-2">{listing.owner?.name}</h3>
                                     <TrustPreview userId={listing.owner?._id} side="owner" />
-                                    <Link className="ml-3 underline" to={'/assistant?listing=' + listing._id} state={{ contextTitle: listing.title }}>Ask about this item</Link>
+                                    <Link className="ml-3 underline" to={'/assistant?listing=' + listing._id} state={{ contextTitle: listing.title }}>{t("Ask about this item")}</Link>
                                     <div className="flex flex-wrap gap-2">
                                         {listing.owner?.isEmailVerified && (
                                             <span className="flex items-center gap-1.5 bg-blue-500/20 text-blue-300 px-3 py-1 rounded-full text-[10px] font-black uppercase border border-blue-500/30">
-                                                <CheckCircle className="w-3.5 h-3.5" /> Email Verified
+                                                <CheckCircle className="w-3.5 h-3.5" /> {t("Email Verified")}
                                             </span>
                                         )}
                                         {listing.owner?.verification?.identity && (
                                             <span className="flex items-center gap-1.5 bg-green-500/20 text-green-300 px-3 py-1 rounded-full text-[10px] font-black uppercase border border-green-500/30">
-                                                <Shield className="w-3.5 h-3.5" /> Identity Verified
+                                                <Shield className="w-3.5 h-3.5" /> {t("Identity Verified")}
                                             </span>
                                         )}
                                     </div>
                                 </div>
                                 {!isOwner && (
-                                    <button onClick={() => navigate(`/messages?userId=${listing.owner._id}&listingId=${listing._id}`, { state: { otherUser: { _id: listing.owner._id, name: listing.owner.name, avatar: listing.owner.avatar } } })} className="bg-white text-black px-6 py-3 rounded-2xl font-black hover:bg-primary-50 transition-colors shadow-xl">
-                                        Chat
+                                    <button onClick={() => navigate(`/messages?userId=${listing.owner._id}&listingId=${listing._id}`, { state: { otherUser: { _id: listing.owner._id, name: listing.owner.name, avatar: listing.owner.avatar } } })} className="owner-message px-6 py-3 rounded-2xl font-bold transition-colors">
+                                        {t("Chat")}
                                     </button>
                                 )}
                             </div>
@@ -717,18 +713,18 @@ export default function ListingDetailPage() {
                     {/* Reviews */}
                     <div className="pt-10 border-t border-surface-100">
                         <div className="flex items-center justify-between mb-8">
-                            <h2 className="text-2xl font-black text-surface-900">What Renters Say</h2>
+                            <h2 className="text-2xl font-black text-surface-900">{t("What Renters Say")}</h2>
                             <div className="flex items-center gap-2">
                                 <span className="text-2xl xl:text-3xl font-bold text-surface-900">{listing.rating?.average || 0}</span>
                                 <StarRating rating={listing.rating?.average || 0} count={listing.rating?.count || 0} />
                             </div>
                         </div>
-                        {reviewsFailed ? <Retry onRetry={() => retryReviews(n => n + 1)}>Reviews unavailable.</Retry> : reviewsLoading ? (
+                        {reviewsFailed ? <Retry onRetry={() => retryReviews(n => n + 1)}>{t("Reviews unavailable.")}</Retry> : reviewsLoading ? (
                             <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-primary-500" /></div>
                         ) : reviews.length === 0 ? (
                             <div className="bg-surface-50 rounded-3xl p-12 text-center border-2 border-dashed border-surface-200">
                                 <MessageSquare className="w-12 h-12 text-surface-300 mx-auto mb-4" />
-                                <p className="text-surface-500 font-bold">No reviews yet. Be the first to rent and review!</p>
+                                <p className="text-surface-500 font-bold">{t("No reviews yet. Be the first to rent and review!")}</p>
                             </div>
                         ) : (
                             <div className="grid gap-6">
@@ -834,7 +830,7 @@ export default function ListingDetailPage() {
                                                                     {listing.owner?.name?.[0]?.toUpperCase() || 'O'}
                                                                 </span>
                                                                 <p className="text-[10px] font-black text-primary-600 uppercase tracking-widest">
-                                                                    {listing.owner?.name || 'Owner'} · Owner Response
+                                                                    {listing.owner?.name || t("Owner")} · Owner Response
                                                                 </p>
                                                             </div>
                                                             <p className="text-sm text-surface-800 font-medium">"{r.ownerResponse.comment}"</p>
@@ -853,7 +849,7 @@ export default function ListingDetailPage() {
                                                                 {reply.author?._id && listing.owner?._id &&
                                                                     String(reply.author._id) === String(listing.owner._id) && (
                                                                     <span className="text-[9px] font-black text-primary-600 uppercase bg-primary-50 px-1.5 py-0.5 rounded">
-                                                                        Owner
+                                                                        {t("Owner")}
                                                                     </span>
                                                                 )}
                                                                 {reply.createdAt && (
@@ -878,10 +874,10 @@ export default function ListingDetailPage() {
                 {/* Right side: Sticky Booking Card */}
                 <div className="min-w-0 lg:col-span-1">
                     {compact && !isOwner ? (
-                        <Panel title="Your rental" className="booking-sheet" open={sheetOpen} onOpenChange={setSheetOpen}
+                        <Panel title={t("Your rental")} className="booking-sheet" open={sheetOpen} onOpenChange={setSheetOpen}
                             trigger={<button className="mobile-quote">
-                                <strong>{quote ? formatINR(quote.pricing.totalAmount) + ' total' : formatINR(listing.pricePerDay) + ' / day'}</strong>
-                                <span className="btn-primary px-4 py-3">{quote ? 'Review price' : 'Choose dates'}</span>
+                                <strong>{quote ? formatINR(quote.pricing.totalAmount) + ' ' + t('total') : formatINR(listing.pricePerDay) + ' ' + t('/ day')}</strong>
+                                <span className="btn-primary px-4 py-3">{quote ? t("Review price") : t("Choose dates")}</span>
                             </button>}>
                             {bookingPanel}
                         </Panel>

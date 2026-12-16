@@ -280,3 +280,32 @@ main .workspace-nav a:focus-visible { outline-offset: -3px; }
   .browse-heading button svg { display: none; }
   .browse-search input { font-size: 16px; }
 }
+
+.rent-policy {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  background: var(--tint);
+  color: var(--ink);
+  border-radius: 14px;
+}
+.rent-policy h3 { font-weight: 750; }
+.rent-policy p { font-size: 14px; }
+.rent-policy label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 650; }
+.rent-policy input { width: 18px; height: 18px; flex-shrink: 0; }
+.owner-message { background: var(--surface); color: var(--ink); }
+.owner-message:is(:hover,:focus-visible) { background: var(--tint); color: var(--ink); }
+[data-theme=dark] :is(.category-pill,.market-nav .list-action,.market-nav [class~="hover:bg-primary-50"],main [class~="hover:bg-primary-50"],main [class~="hover:bg-white/60"]):is(:hover,:focus-visible) {
+  background-color: var(--tint);
+  color: var(--ink);
+}
+[data-theme=dark] .workspace-nav a.active:is(:hover,:focus-visible),
+[data-theme=dark] .category-pill[aria-pressed=true]:is(:hover,:focus-visible) {
+  background: #b2f2d1;
+  color: #10251c;
+}
+
+:lang(hi) { --hindi-font: 'Nirmala UI', 'Noto Sans Devanagari', Mangal, system-ui; }
+html[lang=hi] body, html[lang=hi] :is(h1,h2,h3,.font-display) { font-family: var(--hindi-font); }
+html[lang=hi] .mobile-dock a { font-size: 11px; white-space: normal; text-align: center; line-height: 1.2; }

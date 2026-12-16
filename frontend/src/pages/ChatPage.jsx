@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { messagesAPI, authAPI } from '../api';
@@ -7,6 +8,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 
 export default function ChatPage() {
+    const { t } = useLanguage();
     const { user, socket } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const location = useLocation();
@@ -285,7 +287,7 @@ export default function ChatPage() {
                 <div className="p-4 border-b border-primary-500/10">
                     <h1 className="font-display text-xl font-bold text-surface-950 flex items-center gap-2">
                         <MessageSquare className="w-5 h-5 text-primary-500" />
-                        Messages
+                        {t("Messages")}
                     </h1>
                 </div>
                 <div className="flex-1 overflow-y-auto">

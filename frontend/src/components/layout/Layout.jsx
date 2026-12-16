@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import WorkspaceNav from './WorkspaceNav';
 import { useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -48,6 +49,7 @@ const shortcuts = [
 ];
 
 export default function Layout({ children }) {
+    const { t } = useLanguage();
     const { pathname } = useLocation();
     useEffect(() => {
         if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -82,7 +84,7 @@ export default function Layout({ children }) {
     const focused = /^\/(messages|assistant|bookings|listings\/[^/]+)/.test(pathname);
     return (
         <div className={focused ? "min-h-screen flex flex-col" : "market-shell min-h-screen flex flex-col"}>
-            <a className="skip" href="#main">Skip to content</a>
+            <a className="skip" href="#main">{t("Skip to content")}</a>
             <Navbar />
             <main className="flex-1 pt-16" id="main" tabIndex={-1} key={pathname}>
                 <WorkspaceNav pathname={pathname} />
@@ -92,10 +94,10 @@ export default function Layout({ children }) {
             </main>
             {!focused && <>
                 <Footer />
-                <nav className="mobile-dock lg:hidden" aria-label="Shortcuts">
+                <nav className="mobile-dock lg:hidden" aria-label={t("Shortcuts")}>
                     {shortcuts.map(([to, Icon, label]) => (
                         <NavLink key={to} to={to} end>
-                            <Icon size={21} aria-hidden="true" />{label}
+                            <Icon size={21} aria-hidden="true" />{t(label)}
                         </NavLink>
                     ))}
                 </nav>

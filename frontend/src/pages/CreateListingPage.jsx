@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listingsAPI, aiAPI } from '../api';
@@ -12,10 +13,13 @@ import SmartProductSuggestion from '../components/listing/SmartProductSuggestion
 import { useListingContext } from '../context/ListingContext';
 
 
+const RENTAL_CATEGORIES = CATEGORIES.filter(({ name }) => name !== 'Other');
 const CONDITIONS_LIST = CONDITIONS.map(c => c.name);
 
 export default function CreateListingPage() {
+    const { t } = useLanguage();
     const navigate = useNavigate();
+    const [rentalPolicyAccepted, setRentalPolicyAccepted] = useState(false);
     const [step, setStep] = useState(0);
     const [loading, setLoading] = useState(false);
     const [tagInput, setTagInput] = useState('');
@@ -246,6 +250,16 @@ export default function CreateListingPage() {
     const removeImage = (i) => update('images', form.images.filter((_, idx) => idx !== i));
 
     const validateStep = (stepIndex = step, showError = false) => {
+        if (stepIndex === 0) {
+            if (!rentalPolicyAccepted) {
+                if (showError) toast.error(t('Confirm that the item meets the rental rules.'));
+                return false;
+            }
+            if (!RENTAL_CATEGORIES.some(({ name }) => name === form.category)) {
+                if (showError) toast.error(t('Choose a specific rental category.'));
+                return false;
+            }
+        }
         let schema;
         if (stepIndex === 0) schema = step0Schema;
         else if (stepIndex === 1) schema = step1Schema;
@@ -289,7 +303,7 @@ export default function CreateListingPage() {
             if (!isValid) {
                 setStep(i); // Jump to the first invalid step
                 toast.error(
-                    'Please complete all required fields before publishing.',
+                    t('Please complete all required fields before publishing.'),
                     {
                         duration: 3500,
                     }
@@ -302,6 +316,7 @@ export default function CreateListingPage() {
             setLoading(true);
             const payload = {
                 ...form,
+                rentalPolicyAccepted,
                 location: {
                     ...form.location,
                     searchLocation: `${form.location.city}, ${form.location.state}`,
@@ -322,18 +337,17 @@ export default function CreateListingPage() {
                 isVerifiedByAI: aiVerified,
                 verificationDetails: verificationDetails || undefined,
             };
-            console.log("Payload =", payload);
             const res = await listingsAPI.create(payload);
-            toast.success('Listing published successfully!');
+            toast.success(t('Listing published successfully!'));
             clearAiSuggestion(); // Clear AI state after successful submission
             navigate(`/listings/${res.data.listing.slug || res.data.listing._id}`);
         } 
         catch (err) {
             console.error(err);
             const msg =
-                err.response?.data?.message ||
+                t(err.response?.data?.message ||
                 err.message ||
-                'Failed to create listing. Please check your inputs.';
+                'Failed to create listing. Please check your inputs.');
 
             toast.error(msg, {
                 duration: 5000
@@ -365,7 +379,7 @@ export default function CreateListingPage() {
     const [catOpen, setCatOpen] = useState(false);
     const [catSearch, setCatSearch] = useState('');
     const catRef = useRef(null);
-    const selectedCat = CATEGORIES.find(c => c.name === form.category);
+    const selectedCat = RENTAL_CATEGORIES.find(c => c.name === form.category);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -377,8 +391,8 @@ export default function CreateListingPage() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const filteredCategories = CATEGORIES.filter(c =>
-        c.name.toLowerCase().includes(catSearch.toLowerCase())
+    const filteredCategories = RENTAL_CATEGORIES.filter(c =>
+        (c.name + " " + t(c.name)).toLowerCase().includes(catSearch.toLowerCase())
     );
 
     return (
@@ -386,8 +400,8 @@ export default function CreateListingPage() {
             <div className="max-w-3xl mx-auto">
                 {/* Header */}
                 <div className="text-center mb-10">
-                    <h1 className="font-display text-3xl font-bold text-surface-950 mb-2">Create a Listing</h1>
-                    <p className="text-surface-800 font-medium">Fill in the details and start earning from your item</p>
+                    <h1 className="font-display text-3xl font-bold text-surface-950 mb-2">{t("Create a Listing")}</h1>
+                    <p className="text-surface-800 font-medium">{t("Fill in the details and start earning from your item")}</p>
                 </div>
 
                 {/* Step progress */}
@@ -398,7 +412,7 @@ export default function CreateListingPage() {
                                 }`}>
                                 {i < step ? <CheckCircle className="w-4 h-4" /> : <span className={i === step ? 'relative z-10' : ''}>{i + 1}</span>}
                             </div>
-                            <span className={`text-sm hidden sm:block font-bold ${i === step ? 'text-primary-500' : 'text-surface-800'}`}>{label}</span>
+                            <span className={`text-sm hidden sm:block font-bold ${i === step ? 'text-primary-500' : 'text-surface-800'}`}>{t(label)}</span>
                             {i < steps.length - 1 && <div className={`flex-1 h-0.5 ${i < step ? 'bg-primary-500' : 'bg-primary-500/10'}`} />}
                         </div>
                     ))}
@@ -409,14 +423,23 @@ export default function CreateListingPage() {
                     {step === 0 && (
                         <div className="space-y-5">
                             <h2 className="text-xl font-bold text-surface-950 flex items-center gap-2">
-                                <Info className="w-5 h-5 text-primary-500" /> Basic Information
+                                <Info className="w-5 h-5 text-primary-500" /> {t("Basic Information")}
                             </h2>
+                            <div className="rent-policy">
+                                <h3>{t("What can I list?")}</h3>
+                                <p>{t("List a reusable physical item you own or have permission to rent, such as a camera, bicycle, tent, book or drill.")}</p>
+                                <p>{t("Choose the category that fits the actual item. Food, personal-use consumables, medicines, digital goods, services, restricted goods and unsafe items are excluded.")}</p>
+                                <label>
+                                    <input type="checkbox" checked={rentalPolicyAccepted} onChange={event => setRentalPolicyAccepted(event.target.checked)} />
+                                    <span>{t("I confirm this item meets the rental rules.")}</span>
+                                </label>
+                            </div>
 
                             {/* ── Smart Product Suggestion ── */}
                             <div>
                                 <label className="block text-sm font-bold text-surface-800 mb-2 flex items-center gap-1.5">
                                     <Sparkles className="w-4 h-4 text-primary-500" />
-                                    Smart Product Search
+                                    {t("Smart Product Search")}
                                 </label>
                                 <SmartProductSuggestion
                                     onProductSelect={handleProductSelect}
@@ -434,12 +457,12 @@ export default function CreateListingPage() {
 
                             {/* ── Title with AI Generate Button ── */}
                             <div>
-                                <label className="block text-sm font-bold text-surface-800 mb-2">Title <span className="text-primary-500">*</span></label>
+                                <label className="block text-sm font-bold text-surface-800 mb-2">{t("Title")} <span className="text-primary-500">*</span></label>
                                 <div className="flex flex-col sm:flex-row gap-2">
                                     <input
                                         value={form.title}
                                         onChange={e => { update('title', e.target.value); setErrors(prev => ({ ...prev, title: '' })); }}
-                                        placeholder="e.g. Sony A7III Mirrorless Camera"
+                                        placeholder={t("e.g. Sony A7III Mirrorless Camera")}
                                         className={`min-w-0 flex-1 px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white transition-all font-medium ${errors.title ? 'border-red-400 ring-2 ring-red-100' : 'border-primary-500/10'}`}
                                     />
                                     <button
@@ -463,7 +486,7 @@ export default function CreateListingPage() {
                                         ) : (
                                             <>
                                                 <Wand2 className="w-4 h-4 relative z-10" />
-                                                <span className="relative z-10">Generate</span>
+                                                <span className="relative z-10">{t("Generate")}</span>
                                             </>
                                         )}
                                     </button>
@@ -475,7 +498,7 @@ export default function CreateListingPage() {
                             </div>
 
                             <div>
-                                <label className="block text-sm font-bold text-surface-800 mb-2">Description <span className="text-primary-500">*</span></label>
+                                <label className="block text-sm font-bold text-surface-800 mb-2">{t("Description")} <span className="text-primary-500">*</span></label>
                                 <textarea
                                     value={form.description}
                                     onChange={e => { update('description', e.target.value); setErrors(prev => ({ ...prev, description: '' })); }}
@@ -493,7 +516,7 @@ export default function CreateListingPage() {
                             <div>
                                 <label className="flex items-center gap-1.5 text-sm font-bold text-surface-800 mb-2">
                                     <Tag className="w-4 h-4 text-primary-500" />
-                                    Tags
+                                    {t("Tags")}
                                     {aiGenerated && aiSuggestion?.tags?.length > 0 && (
                                         <span className="text-xs font-medium text-primary-500 bg-primary-500/10 px-2 py-0.5 rounded-full">AI-suggested</span>
                                     )}
@@ -518,12 +541,12 @@ export default function CreateListingPage() {
                                         </span>
                                     ))}
                                 </div>
-                                <p className="text-xs text-surface-700 mt-1 font-medium">Add relevant tags to improve search visibility. You can edit AI-suggested tags.</p>
+                                <p className="text-xs text-surface-700 mt-1 font-medium">{t("Add relevant tags to improve search visibility. You can edit AI-suggested tags.")}</p>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Category <span className="text-primary-500">*</span>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Category")} <span className="text-primary-500">*</span>
                                         {aiGenerated && aiSuggestion?.category && (
                                             <span className="text-xs font-medium text-primary-500 bg-primary-500/10 px-2 py-0.5 rounded-full ml-2">AI-suggested</span>
                                         )}
@@ -537,10 +560,10 @@ export default function CreateListingPage() {
                                             {selectedCat ? (
                                                 <>
                                                     <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: selectedCat.color }} />
-                                                    <span className="flex-1 truncate text-surface-900">{selectedCat.name}</span>
+                                                    <span className="flex-1 truncate text-surface-900">{t(selectedCat.name)}</span>
                                                 </>
                                             ) : (
-                                                <span className="flex-1 text-surface-700">Select a category</span>
+                                                <span className="flex-1 text-surface-700">{t("Select a category")}</span>
                                             )}
                                             <ChevronDown className={`w-4 h-4 text-surface-700 transition-transform ${catOpen ? 'rotate-180' : ''}`} />
                                         </button>
@@ -553,7 +576,7 @@ export default function CreateListingPage() {
                                                             autoFocus
                                                             value={catSearch}
                                                             onChange={e => setCatSearch(e.target.value)}
-                                                            placeholder="Search categories..."
+                                                            placeholder={t("Search categories...")}
                                                             className="w-full pl-8 pr-3 py-2 rounded-lg text-xs input-dark bg-white/80"
                                                         />
                                                     </div>
@@ -574,7 +597,7 @@ export default function CreateListingPage() {
                                                             className={`w-full flex items-center gap-2.5 px-4 py-2 text-left text-sm hover:bg-primary-500/5 transition-colors ${form.category === c.name ? 'bg-primary-500/10 font-bold text-primary-600' : 'text-surface-800'}`}
                                                         >
                                                             <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
-                                                            <span className="flex-1 truncate">{c.name}</span>
+                                                            <span className="flex-1 truncate">{t(c.name)}</span>
                                                             {form.category === c.name && <Check className="w-3.5 h-3.5 text-primary-500" />}
                                                         </button>
                                                     ))}
@@ -585,13 +608,13 @@ export default function CreateListingPage() {
                                     <FieldError field="category" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Condition <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Condition")} <span className="text-primary-500">*</span></label>
                                     <div className="flex flex-wrap gap-2">
                                         {CONDITIONS.map(c => {
                                             const active = form.condition === c.name;
                                             return (
                                                 <button
-                                                    key={c.name}
+                                                    key={t(c.name)}
                                                     type="button"
                                                     onClick={() => { update('condition', c.name); setErrors(prev => ({ ...prev, condition: '' })); }}
                                                     className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold border-2 transition-all ${active
@@ -600,7 +623,7 @@ export default function CreateListingPage() {
                                                         }`}
                                                 >
                                                     <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.color }} />
-                                                    {c.name}
+                                                    {t(c.name)}
                                                     {active && <Check className="w-3 h-3" />}
                                                 </button>
                                             );
@@ -612,7 +635,7 @@ export default function CreateListingPage() {
 
                             {/* Image Uploads */}
                             <div>
-                                <label className="block text-sm font-bold text-surface-800 mb-2">Images <span className="text-primary-500">*</span></label>
+                                <label className="block text-sm font-bold text-surface-800 mb-2">{t("Images")} <span className="text-primary-500">*</span></label>
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-2">
                                     {form.images.map((img, i) => (
                                         <div key={i} className="relative group aspect-square rounded-2xl overflow-hidden border border-primary-500/10 bg-surface-100">
@@ -625,16 +648,16 @@ export default function CreateListingPage() {
                                     {form.images.length < 5 && (
                                         <label className="aspect-square rounded-2xl border-2 border-dashed border-primary-500/20 hover:border-primary-500/40 hover:bg-primary-500/5 transition-all flex flex-col items-center justify-center gap-2 cursor-pointer text-surface-800">
                                             <Upload className={`w-8 h-8 text-primary-500 ${loading ? 'animate-bounce' : ''}`} />
-                                            <span className="text-xs font-bold uppercase tracking-wider">{loading ? 'Uploading...' : 'Upload'}</span>
+                                            <span className="text-xs font-bold uppercase tracking-wider">{loading ? t("Uploading...") : t("Upload")}</span>
                                             <input type="file" multiple accept="image/*" onChange={handleFileChange} className="hidden" disabled={loading} />
                                         </label>
                                     )}
                                 </div>
                                 <div className="flex justify-between">
                                     <FieldError field="images" />
-                                    <p className="text-xs text-surface-700 font-medium ml-auto">{form.images.length}/5 images uploaded</p>
+                                    <p className="text-xs text-surface-700 font-medium ml-auto">{form.images.length}{t("/5 images uploaded")}</p>
                                 </div>
-                                <p className="text-xs text-surface-700 mt-1 font-medium">Upload up to 5 clear images. Max 5MB each. First image will be the cover.</p>
+                                <p className="text-xs text-surface-700 mt-1 font-medium">{t("Upload up to 5 clear images. Max 5MB each. First image will be the cover.")}</p>
                             </div>
                         </div>
                     )}
@@ -643,7 +666,7 @@ export default function CreateListingPage() {
                     {step === 1 && (
                         <div className="space-y-5">
                             <h2 className="text-xl font-bold text-surface-950 flex items-center gap-2">
-                                <DollarSign className="w-5 h-5 text-primary-500" /> Pricing
+                                <DollarSign className="w-5 h-5 text-primary-500" /> {t("Pricing")}
                             </h2>
 
                             {/* ── AI Suggested Price Helper ── */}
@@ -652,7 +675,7 @@ export default function CreateListingPage() {
                                     <div className="flex items-center gap-2">
                                         <Wand2 className="w-4 h-4 text-primary-500 flex-shrink-0" />
                                         <span className="text-sm text-surface-800 font-medium">
-                                            AI Suggested Price: <span className="text-primary-600 font-bold">&#8377;{suggestedPrice.toLocaleString()}/day</span>
+                                            AI Suggested Price: <span className="text-primary-600 font-bold">&#8377;{suggestedPrice.toLocaleString()}{t("/day")}</span>
                                         </span>
                                     </div>
                                     <button
@@ -680,7 +703,7 @@ export default function CreateListingPage() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Price Per Day (₹) <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Price Per Day (₹)")} <span className="text-primary-500">*</span></label>
                                     <div className="relative">
                                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-700 font-bold text-sm">₹</span>
                                         <input
@@ -694,35 +717,35 @@ export default function CreateListingPage() {
                                     <FieldError field="pricePerDay" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Price Per Week (₹)</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Price Per Week (₹)")}</label>
                                     <div className="relative">
                                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-700 font-bold text-sm">₹</span>
                                         <input
                                             type="number"
                                             value={form.pricePerWeek}
                                             onChange={e => { update('pricePerWeek', e.target.value); setErrors(prev => ({ ...prev, pricePerWeek: '' })); }}
-                                            placeholder="Optional"
+                                            placeholder={t("Optional")}
                                             className={`w-full pl-7 pr-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium ${errors.pricePerWeek ? 'border-red-400 ring-2 ring-red-100' : ''}`}
                                         />
                                     </div>
                                     <FieldError field="pricePerWeek" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Price Per Month (₹)</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Price Per Month (₹)")}</label>
                                     <div className="relative">
                                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-700 font-bold text-sm">₹</span>
                                         <input
                                             type="number"
                                             value={form.pricePerMonth}
                                             onChange={e => { update('pricePerMonth', e.target.value); setErrors(prev => ({ ...prev, pricePerMonth: '' })); }}
-                                            placeholder="Optional"
+                                            placeholder={t("Optional")}
                                             className={`w-full pl-7 pr-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium ${errors.pricePerMonth ? 'border-red-400 ring-2 ring-red-100' : ''}`}
                                         />
                                     </div>
                                     <FieldError field="pricePerMonth" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Security Deposit (₹)</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Security Deposit (₹)")}</label>
                                     <div className="relative">
                                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-700 font-bold text-sm">₹</span>
                                         <input
@@ -738,7 +761,7 @@ export default function CreateListingPage() {
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Min Rental Days <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Min Rental Days")} <span className="text-primary-500">*</span></label>
                                     <input
                                         type="number"
                                         value={form.minRentalDays}
@@ -749,7 +772,7 @@ export default function CreateListingPage() {
                                     <FieldError field="minRentalDays" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Max Rental Days <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Max Rental Days")} <span className="text-primary-500">*</span></label>
                                     <input
                                         type="number"
                                         value={form.maxRentalDays}
@@ -762,7 +785,7 @@ export default function CreateListingPage() {
                             </div>
                             {form.pricePerDay > 0 && (
                                 <div className="glass rounded-xl p-4 border border-primary-500/20 bg-primary-500/5">
-                                    <p className="text-sm text-surface-800 font-medium">Your owner earnings are the rental subtotal minus owner commission. View booked amounts in Analytics.</p>
+                                    <p className="text-sm text-surface-800 font-medium">{t("Your owner earnings are the rental subtotal minus owner commission. View booked amounts in Analytics.")}</p>
                                 </div>
                             )}
                         </div>
@@ -772,16 +795,16 @@ export default function CreateListingPage() {
                     {step === 2 && (
                         <div className="space-y-5">
                             <h2 className="text-xl font-bold text-surface-950 flex items-center gap-2">
-                                <MapPin className="w-5 h-5 text-primary-500" /> Location
+                                <MapPin className="w-5 h-5 text-primary-500" /> {t("Location")}
                             </h2>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">State <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("State")} <span className="text-primary-500">*</span></label>
                                     <CustomDropdown
                                         value={form.location.state}
                                         onChange={(v) => handleStateChange(v)}
                                         options={STATES}
-                                        placeholder="Select State"
+                                        placeholder={t("Select State")}
                                         icon={MapPin}
                                         error={!!errors['location.state']}
                                         searchable={true}
@@ -790,12 +813,12 @@ export default function CreateListingPage() {
                                     <FieldError field="location.state" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">City <span className="text-primary-500">*</span></label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("City")} <span className="text-primary-500">*</span></label>
                                     <CustomDropdown
                                         value={form.location.city}
                                         onChange={(v) => handleCityChange(v)}
                                         options={availableCities}
-                                        placeholder={form.location.state ? 'Select City' : 'Select State first'}
+                                        placeholder={form.location.state ? t("Select City") : t("Select State first")}
                                         icon={MapPin}
                                         error={!!errors['location.city']}
                                         disabled={!form.location.state}
@@ -805,17 +828,17 @@ export default function CreateListingPage() {
                                     <FieldError field="location.city" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Full Address</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Full Address")}</label>
                                     <input
                                         value={form.location.address}
                                         onChange={e => { updateNested('location', 'address', e.target.value); setErrors(prev => ({ ...prev, 'location.address': '' })); }}
-                                        placeholder="Street / Area / Landmark"
+                                        placeholder={t("Street / Area / Landmark")}
                                         className={`w-full px-4 py-3 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium ${errors['location.address'] ? 'border-red-400 ring-2 ring-red-100' : ''}`}
                                     />
                                     <FieldError field="location.address" />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-bold text-surface-800 mb-2">Pincode</label>
+                                    <label className="block text-sm font-bold text-surface-800 mb-2">{t("Pincode")}</label>
                                     <input
                                         value={form.location.pincode}
                                         onChange={e => { updateNested('location', 'pincode', e.target.value); setErrors(prev => ({ ...prev, 'location.pincode': '' })); }}
@@ -830,7 +853,7 @@ export default function CreateListingPage() {
                                 <div className="glass rounded-xl p-4 border border-primary-500/20 bg-primary-500/5">
                                     <p className="text-sm text-surface-800 font-medium flex items-center gap-2">
                                         <MapPin className="w-4 h-4 text-primary-500" />
-                                        Selected: <span className="text-primary-500 font-bold">{form.location.city}, {form.location.state}</span>
+                                        {t("Selected:")} <span className="text-primary-500 font-bold">{form.location.city}, {form.location.state}</span>
                                     </p>
                                 </div>
                             )}
@@ -841,13 +864,13 @@ export default function CreateListingPage() {
                     {step === 3 && (
                         <div className="space-y-5">
                             <h2 className="text-xl font-bold text-surface-950 flex items-center gap-2">
-                                <Tag className="w-5 h-5 text-primary-500" /> Tags & Summary
+                                <Tag className="w-5 h-5 text-primary-500" /> {t("Tags & Summary")}
                             </h2>
 
                             {/* Preview summary */}
                             <div className="glass rounded-xl p-4 border border-primary-500/20 bg-primary-500/5 space-y-1.5">
-                                <p className="text-sm font-bold text-surface-950 mb-2">Summary Preview</p>
-                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">Title:</span> {form.title || '—'}</p>
+                                <p className="text-sm font-bold text-surface-950 mb-2">{t("Summary Preview")}</p>
+                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">{t("Title:")}</span> {form.title || '—'}</p>
                                 {aiVerified && verificationDetails && (
                                     <p className="text-sm text-surface-800 font-medium flex items-center gap-1.5">
                                         <ShieldCheck className="w-3.5 h-3.5 text-green-500" />
@@ -862,14 +885,14 @@ export default function CreateListingPage() {
                                         <span className="text-primary-600 font-bold">Applied</span>
                                     </p>
                                 )}
-                                <p className="text-sm text-surface-800 font-medium flex items-center gap-1.5"><span className="text-surface-700 font-bold">Category:</span> {form.category ? <><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: getCategoryColor(form.category) }} />{form.category}</> : '—'}</p>
-                                <p className="text-sm text-surface-800 font-medium flex items-center gap-1.5"><span className="text-surface-700 font-bold">Condition:</span> {form.condition ? <><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: CONDITIONS.find(c => c.name === form.condition)?.color }} />{form.condition}</> : '—'}</p>
-                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">Price:</span> {form.pricePerDay ? `₹${Number(form.pricePerDay).toLocaleString()}/day` : '—'}</p>
+                                <p className="text-sm text-surface-800 font-medium flex items-center gap-1.5"><span className="text-surface-700 font-bold">{t("Category:")}</span> {form.category ? <><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: getCategoryColor(form.category) }} />{t(form.category)}</> : '—'}</p>
+                                <p className="text-sm text-surface-800 font-medium flex items-center gap-1.5"><span className="text-surface-700 font-bold">{t("Condition:")}</span> {form.condition ? <><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: CONDITIONS.find(c => c.name === form.condition)?.color }} />{form.condition}</> : '—'}</p>
+                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">{t("Price:")}</span> {form.pricePerDay ? `₹${Number(form.pricePerDay).toLocaleString()}/day` : '—'}</p>
                                 {form.tags.length > 0 && (
-                                    <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">Tags:</span> {form.tags.map(t => `#${t}`).join(', ')}</p>
+                                    <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">{t("Tags:")}</span> {form.tags.map(t => `#${t}`).join(', ')}</p>
                                 )}
-                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">Location:</span> {form.location.city && form.location.state ? `${form.location.city}, ${form.location.state}` : '—'}</p>
-                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">Images:</span> {form.images.length} uploaded</p>
+                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">{t("Location:")}</span> {form.location.city && form.location.state ? `${form.location.city}, ${form.location.state}` : '—'}</p>
+                                <p className="text-sm text-surface-800 font-medium"><span className="text-surface-700 font-bold">{t("Images:")}</span> {form.images.length} {t("uploaded")}</p>
                             </div>
                         </div>
                     )}
@@ -881,7 +904,7 @@ export default function CreateListingPage() {
                             disabled={step === 0}
                             className="px-6 py-2.5 rounded-xl btn-ghost text-sm font-bold disabled:opacity-40 border-white/50"
                         >
-                            ← Back
+                            {t("← Back")}
                         </button>
                         {step < steps.length - 1 ? (
                             <button
@@ -889,7 +912,7 @@ export default function CreateListingPage() {
                                 disabled={loading}
                                 className="px-6 py-2.5 rounded-xl btn-primary text-sm font-semibold relative z-10 disabled:opacity-40"
                             >
-                                <span className="relative z-10">Next →</span>
+                                <span className="relative z-10">{t("Next →")}</span>
                             </button>
                         ) : (
                             <button
@@ -897,7 +920,7 @@ export default function CreateListingPage() {
                                 disabled={loading}
                                 className="flex items-center gap-2 px-6 py-2.5 rounded-xl btn-primary text-sm font-semibold relative z-10 disabled:opacity-70"
                             >
-                                <span className="relative z-10">{loading ? 'Creating...' : 'Publish Listing'}</span>
+                                <span className="relative z-10">{loading ? t("Creating...") : t("Publish Listing")}</span>
                             </button>
                         )}
                     </div>

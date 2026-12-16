@@ -148,7 +148,7 @@ export default function Navbar() {
                             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-800 group-focus-within:text-primary-500 transition-colors" />
                             <input
                                 type="text"
-                                aria-label="Search listings" placeholder="Search cameras, bikes, drones..."
+                                aria-label={t("Search listings")} placeholder={t("Search cameras, bikes, drones...")}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 className="w-full pl-10 pr-4 h-10 rounded-xl text-sm input-dark bg-white/70 focus:bg-white"
@@ -157,8 +157,8 @@ export default function Navbar() {
                     </form>
 
                     <div className="header-tools">
-                        <button aria-label="Switch language" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}>{lang === 'en' ? 'हिं' : 'EN'}</button>
-                        <button aria-label="Dark mode" aria-pressed={dark} onClick={() => {
+                        <button aria-label={t("Switch language")} onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}>{lang === 'en' ? 'हिं' : 'EN'}</button>
+                        <button aria-label={t("Dark mode")} aria-pressed={dark} onClick={() => {
                             const theme = dark ? 'light' : 'dark';
                             document.documentElement.dataset.theme = theme;
                             setDark(!dark);
@@ -167,7 +167,7 @@ export default function Navbar() {
                         {isAuthenticated && (
 <div className="relative">
                                     <button
-                                        aria-label="Notifications" aria-expanded={notifOpen} onClick={() => { setNotifOpen(!notifOpen); setDropOpen(false); setMenuOpen(false); }}
+                                        aria-label={t("Notifications")} aria-expanded={notifOpen} onClick={() => { setNotifOpen(!notifOpen); setDropOpen(false); setMenuOpen(false); }}
                                         className="notice-button p-2 rounded-xl btn-ghost text-surface-800 hover:text-primary-500 relative"
                                     >
                                         <Bell className="w-5 h-5" />
@@ -178,15 +178,15 @@ export default function Navbar() {
                                     {notifOpen && (
                                         <div className="notice-panel absolute right-0 mt-2 w-80 glass rounded-2xl shadow-xl overflow-hidden border border-primary-500/10 scale-in-center">
                                             <div className="px-4 py-3 border-b border-primary-500/10 bg-primary-500/5 flex justify-between items-center">
-                                                <span className="text-sm font-bold text-surface-950">Notifications</span>
-                                                <button onClick={() => clearNotifications()} className="text-[10px] font-bold text-primary-500 uppercase">Clear All</button>
+                                                <span className="text-sm font-bold text-surface-950">{t("Notifications")}</span>
+                                                <button onClick={() => clearNotifications()} className="text-[10px] font-bold text-primary-500 uppercase">{t("Clear All")}</button>
                                             </div>
                                             <div className="max-h-96 overflow-y-auto">
                                                 {import.meta.env.VITE_VAPID_PUBLIC_KEY && (
-                                                    <button type="button" className="p-3 text-sm" onClick={() => subscribeToPush(true)}>Enable browser notifications</button>
+                                                    <button type="button" className="p-3 text-sm" onClick={() => subscribeToPush(true)}>{t("Enable browser notifications")}</button>
                                                 )}
                                                 {notifications.length === 0 ? (
-                                                    <div className="p-8 text-center text-surface-700 text-sm italic font-medium">No new notifications</div>
+                                                    <div className="p-8 text-center text-surface-700 text-sm italic font-medium">{t("No new notifications")}</div>
                                                 ) : (
                                                     notifications.slice(0, 8).map((n, i) => (
                                                         <button
@@ -211,25 +211,25 @@ export default function Navbar() {
                     </div>
                     {/* Desktop Nav */}
                     <div className="hidden lg:flex items-center gap-1">
-                        {!isAuthenticated && <Link to="/listings/new" className="list-action"><Plus size={17} /> List an item</Link>}
+                        {!isAuthenticated && <Link to="/listings/new" className="list-action"><Plus size={17} /> {t("List an item")}</Link>}
                         {navLinks.map((link) => (
                             <a
-                                key={link.label}
+                                key={t(link.label)}
                                 aria-current={location.pathname === link.to ? 'page' : undefined} href={link.to}
                                 className="px-3 py-2 text-sm font-semibold text-surface-800 hover:text-primary-500 transition-colors rounded-lg hover:bg-primary-500/5"
                             >
-                                {link.label}
+                                {t(link.label)}
                             </a>
                         ))}
 
-                        {isAuthenticated && <Link to="/messages" aria-label={'Messages, ' + unreadMsgCount + ' unread'} title="Messages" className="relative p-3">
+                        {isAuthenticated && <Link to="/messages" aria-label={t('Messages') + ' (' + unreadMsgCount + ')' + ' unread'} title={t("Messages")} className="relative p-3">
                             <MessageSquare size={20} />
                             {unreadMsgCount > 0 && <span className="absolute top-0 right-0 rounded-full bg-primary-500 text-xs text-white px-1">{unreadMsgCount}</span>}
                         </Link>}
-                        {isAuthenticated && <Link to="/assistant" aria-label="Rental assistant" title="Rental assistant"
+                        {isAuthenticated && <Link to="/assistant" aria-label={t("Rental assistant")} title={t("Rental assistant")}
                             aria-current={location.pathname === '/assistant' ? 'page' : undefined}
                             className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-surface-800 hover:bg-primary-50 hover:text-primary-700">
-                            <Bot className="size-5 shrink-0" aria-hidden="true" /><span className="hidden xl:inline">Rental assistant</span>
+                            <Bot className="size-5 shrink-0" aria-hidden="true" /><span className="hidden xl:inline">{t("Rental assistant")}</span>
                         </Link>}
                         <div className="w-px h-6 bg-primary-500/10 mx-2" />
 
@@ -241,19 +241,19 @@ export default function Navbar() {
                                     className="btn-coral ml-1 h-10 px-4 rounded-xl flex items-center gap-2 text-sm font-semibold"
                                 >
                                     <Plus className="w-4 h-4" />
-                                    List Item
+                                    {t("List Item")}
                                 </button>
 
                                 {/* User menu */}
                                 <div className="relative">
                                     <button
-                                        aria-label="Account menu" aria-expanded={dropOpen} onClick={() => { setDropOpen(!dropOpen); setNotifOpen(false); }}
+                                        aria-label={t("Account menu")} aria-expanded={dropOpen} onClick={() => { setDropOpen(!dropOpen); setNotifOpen(false); }}
                                         className="flex items-center gap-2 ml-1 px-2 py-1.5 rounded-xl hover:bg-primary-500/5 transition-colors"
                                     >
                                         {user?.avatar ? (
                                             <img
                                                 src={user.avatar}
-                                                alt={user?.name || 'Profile'}
+                                                alt={user?.name || t("Profile")}
                                                 className="w-8 h-8 rounded-full object-cover shadow-sm ring-2 ring-white"
                                                 onError={(e) => {
                                                     // Fallback to gradient initial if the avatar URL fails to load
@@ -302,11 +302,11 @@ export default function Navbar() {
 
                     {/* Mobile menu button */}
                     <div className="flex lg:hidden items-center gap-1">
-                        {isAuthenticated && <Link to="/messages" aria-label={'Messages, ' + unreadMsgCount + ' unread'} title="Messages" className="relative p-3">
+                        {isAuthenticated && <Link to="/messages" aria-label={t('Messages') + ' (' + unreadMsgCount + ')' + ' unread'} title={t("Messages")} className="relative p-3">
                             <MessageSquare size={20} />
                             {unreadMsgCount > 0 && <span className="absolute top-0 right-0 rounded-full bg-primary-500 text-xs text-white px-1">{unreadMsgCount}</span>}
                         </Link>}
-                        <button aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => { setMenuOpen(!menuOpen); setNotifOpen(false); }} className="p-2 rounded-lg btn-ghost">
+                        <button aria-label={t("Toggle navigation")} aria-expanded={menuOpen} onClick={() => { setMenuOpen(!menuOpen); setNotifOpen(false); }} className="p-2 rounded-lg btn-ghost">
                             {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
                         </button>
                     </div>
@@ -322,28 +322,28 @@ export default function Navbar() {
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-800" />
                                 <input
                                     type="text"
-                                    aria-label="Search rentals" placeholder="Search..."
+                                    aria-label={t("Search rentals")} placeholder={t("Search...")}
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm input-dark bg-white/60"
                                 />
                             </div>
-                            <button type="submit" className="btn-coral px-4 py-2.5 rounded-xl text-sm font-semibold">Go</button>
+                            <button type="submit" className="btn-coral px-4 py-2.5 rounded-xl text-sm font-semibold">{t("Go")}</button>
                         </form>}
-                        <Link to="/listings" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-semibold hover:bg-primary-500/5 hover:text-primary-500">Browse Listings</Link>
+                        <Link to="/listings" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-semibold hover:bg-primary-500/5 hover:text-primary-500">{t("Browse Listings")}</Link>
                         {isAuthenticated ? (
                             <>
                                 <button onClick={() => handleAuthRequired('/listings/new')} className="btn-coral w-full px-3 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 justify-center">
-                                    <Plus className="w-4 h-4" /> List an Item
+                                    <Plus className="w-4 h-4" /> {t("List an Item")}
                                 </button>
-                                <Link to="/assistant" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-primary-500/5"><Bot className="size-4" aria-hidden="true" />Rental assistant</Link>
+                                <Link to="/assistant" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-primary-500/5"><Bot className="size-4" aria-hidden="true" />{t("Rental assistant")}</Link>
                                 <AccountLinks admin={user?.role === 'admin'} />
-                                <button onClick={handleLogout} className="block w-full text-left px-3 py-2.5 rounded-lg text-sm text-primary-500 font-bold hover:bg-primary-500/10">Sign Out</button>
+                                <button onClick={handleLogout} className="block w-full text-left px-3 py-2.5 rounded-lg text-sm text-primary-500 font-bold hover:bg-primary-500/10">{t("Sign Out")}</button>
                             </>
                         ) : (
                             <>
-                                <Link to="/login" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-semibold hover:bg-primary-500/5">Sign In</Link>
-                                <Link to="/register" className="block px-3 py-2.5 rounded-lg text-sm font-bold text-primary-500 hover:bg-primary-500/5">Get Started →</Link>
+                                <Link to="/login" className="block px-3 py-2.5 rounded-lg text-sm text-surface-800 font-semibold hover:bg-primary-500/5">{t("Sign In")}</Link>
+                                <Link to="/register" className="block px-3 py-2.5 rounded-lg text-sm font-bold text-primary-500 hover:bg-primary-500/5">{t("Get Started →")}</Link>
                             </>
                         )}
                     </div>

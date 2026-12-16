@@ -1,8 +1,10 @@
+import { useLanguage } from '../../context/LanguageContext';
 import { useEffect, useState } from 'react';
 import { HelpCircle, ChevronDown } from 'lucide-react';
 import { marketplaceAPI } from '../../api';
 
 export default function FAQ() {
+    const { t } = useLanguage();
     const [openIdx, setOpenIdx] = useState(0);
     const [faqs, setFaqs] = useState([]);
     const [error, setError] = useState(false);
@@ -16,9 +18,9 @@ export default function FAQ() {
     return (
         <section id="faq" className="catalog-section">
             <div className="max-w-3xl mx-auto mb-12">
-                <h2 className="mb-6">Rental questions</h2>
+                <h2 className="mb-6">{t("Rental questions")}</h2>
                 <div className="glass rounded-3xl border-white/50 shadow-sm overflow-hidden">
-                    {!faqs.length && <p className="p-5" role="status">{error ? 'Policies are temporarily unavailable.' : 'Loading policies…'}</p>}
+                    {!faqs.length && <p className="p-5" role="status">{error ? t("Policies are temporarily unavailable.") : t("Loading policies…")}</p>}
                     {faqs.map((faq, idx) => {
                         const isOpen = openIdx === idx;
                         return (
@@ -34,7 +36,7 @@ export default function FAQ() {
                                     <span className="flex items-center gap-3">
                                         <HelpCircle className={`w-5 h-5 shrink-0 transition-transform group-hover:scale-110 ${isOpen ? 'text-primary-500' : 'text-primary-500/70'}`} />
                                         <span className="text-base font-bold text-surface-950 group-hover:text-primary-500 transition-colors">
-                                            {faq.question}
+                                            {t(faq.question)}
                                         </span>
                                     </span>
                                     <ChevronDown className={`w-5 h-5 text-surface-800 shrink-0 transition-transform ${isOpen ? 'rotate-180 text-primary-500' : ''}`} />
@@ -44,7 +46,7 @@ export default function FAQ() {
                                 >
                                     <div className="overflow-hidden">
                                         <p className="text-sm text-surface-800 leading-relaxed pl-8">
-                                            {faq.answer}
+                                            {t(faq.answer)}
                                         </p>
                                     </div>
                                 </div>

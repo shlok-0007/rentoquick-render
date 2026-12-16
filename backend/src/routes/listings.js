@@ -9,6 +9,11 @@ const { protect, optionalAuth } = require('../middleware/auth');
 const { upload } = require('../utils/cloudinary');
 const validate = require('../middleware/validate');
 const { listingSchema } = require('../utils/validation');
+const { z } = require('zod');
+
+const createListingSchema = listingSchema.extend({
+    rentalPolicyAccepted: z.literal(true, 'Confirm that the item meets the rental rules.'),
+});
 
 router.get('/featured', getFeaturedListings);
 router.get('/my', protect, getMyListings);
@@ -22,7 +27,7 @@ router.post('/:id/view', optionalAuth, recordView);
 
 router.route('/')
     .get(optionalAuth, getListings)
-    .post(protect, validate(listingSchema), createListing);
+    .post(protect, validate(createListingSchema), createListing);
 
 router.post('/upload', protect, upload.array('images', 5), uploadListingImages);
 

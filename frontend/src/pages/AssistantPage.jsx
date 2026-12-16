@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, CalendarDays, MessageSquare } from 'lucide-react';
@@ -24,6 +25,7 @@ const summaryFields = [
 const describeStatus = value => typeof value === 'string' ? value.replaceAll('_', ' ') : value;
 
 function ListingResult({ item }) {
+    const { t } = useLanguage();
     const available = item.availability === 'Available';
     return <article className="min-w-0 space-y-3 rounded-xl border border-surface-200 p-4">
         <div className="flex justify-between gap-3">
@@ -33,9 +35,9 @@ function ListingResult({ item }) {
         {[item.city, item.condition].filter(Boolean).length > 0 && <p className="text-sm text-surface-700">{[item.city, item.condition].filter(Boolean).join(' · ')}</p>}
         <dl className="space-y-1 text-sm">
             <div className="flex justify-between gap-3"><dt>Daily rate</dt><dd>{formatINR(item.dailyRate)}</dd></div>
-            {item.rentalCharge != null && <div className="flex justify-between gap-3"><dt>{item.days} {item.days === 1 ? 'day' : 'days'} incl. renter fee</dt><dd>{formatINR(item.rentalCharge)}</dd></div>}
+            {item.rentalCharge != null && <div className="flex justify-between gap-3"><dt>{item.days} {item.days === 1 ? t("day") : t("days")} incl. renter fee</dt><dd>{formatINR(item.rentalCharge)}</dd></div>}
             {item.deposit != null && <div className="flex justify-between gap-3"><dt>Refundable deposit</dt><dd>{formatINR(item.deposit)}</dd></div>}
-            {item.payable != null && <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><dt>Total payable</dt><dd>{formatINR(item.payable)}</dd></div>}
+            {item.payable != null && <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><dt>{t("Total payable")}</dt><dd>{formatINR(item.payable)}</dd></div>}
         </dl>
         {item.payable != null && item.budget != null && <p className="text-xs text-surface-700">
             {item.payable <= item.budget ? 'Within budget, including deposit'
@@ -126,6 +128,7 @@ function AssistantComposer({ listingId, bookingId, contextTitle }) {
 }
 
 export default function AssistantPage() {
+    const { t } = useLanguage();
     const [params] = useSearchParams();
     const { state } = useLocation();
     const listingId = params.get('listing') || undefined;
@@ -133,7 +136,7 @@ export default function AssistantPage() {
     return <main className="mx-auto max-w-4xl space-y-4 px-4 py-8">
         <header className="flex items-center gap-3">
             <MessageSquare className="size-7 text-primary-600" aria-hidden="true" />
-            <h1 className="font-display text-3xl font-bold">Rental assistant</h1>
+            <h1 className="font-display text-3xl font-bold">{t("Rental assistant")}</h1>
         </header>
         <AssistantComposer key={JSON.stringify([listingId, bookingId])} listingId={listingId} bookingId={bookingId} contextTitle={state?.contextTitle} />
     </main>;

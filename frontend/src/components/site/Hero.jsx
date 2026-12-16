@@ -49,9 +49,9 @@ export default function Hero() {
                     <p key={key} aria-live="polite">{t('discovery.' + key)}</p>
                 </div>
                 <div className="story-buttons">
-                    <button aria-label="Previous scene" onClick={() => setScene((scene + scenes.length - 1) % scenes.length)}><ChevronLeft /></button>
+                    <button aria-label={t("Previous scene")} onClick={() => setScene((scene + scenes.length - 1) % scenes.length)}><ChevronLeft /></button>
                     <span>{scene + 1} / {scenes.length}</span>
-                    <button aria-label="Next scene" onClick={() => setScene((scene + 1) % scenes.length)}><ChevronRight /></button>
+                    <button aria-label={t("Next scene")} onClick={() => setScene((scene + 1) % scenes.length)}><ChevronRight /></button>
                 </div>
             </div>
             <form className="rental-search" onSubmit={search}>
@@ -70,18 +70,18 @@ export default function Hero() {
                         <CalendarDays /><span>{t('discovery.when')}<small>{range || t('discovery.dates')}</small></span>
                     </Popover.Trigger>
                     <Popover.Portal>
-                        <Popover.Content className="date-panel" sideOffset={12} collisionPadding={12} aria-label="Rental dates">
-                            <label>Pickup date<input type="date" min={today} value={draft.start} onChange={event => {
+                        <Popover.Content className="date-panel" sideOffset={12} collisionPadding={12} aria-label={t("Rental dates")}>
+                            <label>{t("Pickup date")}<input type="date" min={today} value={draft.start} onChange={event => {
                                 const start = event.target.value;
                                 setDraft({ start, end: start < draft.end ? draft.end : '' });
                             }} /></label>
-                            <label>Return date<input type="date" min={draft.start ? format(addDays(parseISO(draft.start), 1), 'yyyy-MM-dd') : today}
+                            <label>{t("Return date")}<input type="date" min={draft.start ? format(addDays(parseISO(draft.start), 1), 'yyyy-MM-dd') : today}
                                 value={draft.end} onChange={event => setDraft({ ...draft, end: event.target.value })} /></label>
-                            {invalid && <p role="status">Choose a pickup date and a later return date.</p>}
+                            {invalid && <p role="status">{t("Choose a pickup date and a later return date.")}</p>}
                             <div className="flex items-center justify-between">
-                                <button type="button" className="underline" onClick={() => setDraft({ start: '', end: '' })}>Clear dates</button>
-                                <Popover.Close>Cancel</Popover.Close>
-                                <Popover.Close disabled={invalid} onClick={() => setDates(draft)} className="btn-primary px-5 py-3">Apply</Popover.Close>
+                                <button type="button" className="underline" onClick={() => setDraft({ start: '', end: '' })}>{t("Clear dates")}</button>
+                                <Popover.Close>{t("Cancel")}</Popover.Close>
+                                <Popover.Close disabled={invalid} onClick={() => setDates(draft)} className="btn-primary px-5 py-3">{t("Apply")}</Popover.Close>
                             </div>
                         </Popover.Content>
                     </Popover.Portal>

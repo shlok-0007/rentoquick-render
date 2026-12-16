@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import { useState, useEffect, useRef } from 'react';
 import { productsAPI } from '../../api/index';
 import { Popover, PopoverTrigger, PopoverContent } from '../ui/popover';
@@ -31,6 +32,7 @@ import {
  *  - currentTitle: string (to pre-seed or skip when already filled)
  */
 export default function SmartProductSuggestion({ onProductSelect, currentTitle }) {
+    const { t } = useLanguage();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
@@ -277,7 +279,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                         <span className="flex-1 text-surface-800">
                             {currentTitle
                                 ? `${currentTitle.length > 60 ? currentTitle.slice(0, 60) + '...' : currentTitle} — Tap to search`
-                                : 'Search for a product to auto-fill details...'}
+                                : t("Search for a product to auto-fill details...")}
                         </span>
                         <Search className="w-4 h-4 text-surface-700" />
                     </button>
@@ -295,7 +297,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                     <Command shouldFilter={false} className="rounded-xl overflow-hidden">
                         <CommandInput
                             ref={inputRef}
-                            placeholder="Type a product name... (e.g. Sony A7III, MacBook Pro M3)"
+                            placeholder={t("Type a product name... (e.g. Sony A7III, MacBook Pro M3)")}
                             value={query}
                             onValueChange={handleInputChange}
                         />
@@ -305,7 +307,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                             {loading && (
                                 <div className="flex items-center justify-center gap-2 py-8 text-sm text-surface-700">
                                     <Loader2 className="w-4 h-4 animate-spin text-primary-500" />
-                                    <span className="font-medium">Searching products...</span>
+                                    <span className="font-medium">{t("Searching products...")}</span>
                                 </div>
                             )}
 
@@ -313,7 +315,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                             {!loading && apiError && (
                                 <div className="py-4 px-4 text-center">
                                     <p className="text-sm text-surface-700 font-medium mb-3">
-                                        Product search is currently unavailable.
+                                        {t("Product search is currently unavailable.")}
                                     </p>
                                     <button
                                         type="button"
@@ -321,7 +323,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl btn-primary text-sm relative z-10"
                                     >
                                         <Pencil className="w-4 h-4 relative z-10" />
-                                        <span className="relative z-10">Add Manually</span>
+                                        <span className="relative z-10">{t("Add Manually")}</span>
                                     </button>
                                 </div>
                             )}
@@ -332,10 +334,10 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                                     <div className="py-4 px-2 text-center">
                                         <Sparkles className="w-8 h-8 text-primary-300 mx-auto mb-2" />
                                         <p className="text-sm font-medium text-surface-800">
-                                            Type at least 2 characters to search
+                                            {t("Type at least 2 characters to search")}
                                         </p>
                                         <p className="text-xs text-surface-700 mt-1">
-                                            Powered by AI-enhanced product search
+                                            {t("Powered by AI-enhanced product search")}
                                         </p>
                                     </div>
                                 </CommandEmpty>
@@ -350,7 +352,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                                             No products found for "{query.trim()}"
                                         </p>
                                         <p className="text-xs text-surface-700 mt-1 mb-3">
-                                            Try a different search or add manually
+                                            {t("Try a different search or add manually")}
                                         </p>
                                         <button
                                             type="button"
@@ -358,7 +360,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                                             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl btn-ghost text-sm"
                                         >
                                             <Pencil className="w-3.5 h-3.5" />
-                                            Manual Add
+                                            {t("Manual Add")}
                                         </button>
                                     </div>
                                 </CommandEmpty>
@@ -396,7 +398,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                 <div className="flex items-center gap-2 px-3 py-2 rounded-xl glass border border-primary-500/20 bg-primary-500/5 animate-pulse">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-500" />
                     <span className="text-xs font-medium text-surface-800">
-                        Verifying product with AI...
+                        {t("Verifying product with AI...")}
                     </span>
                 </div>
             )}

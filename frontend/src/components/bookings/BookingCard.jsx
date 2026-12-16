@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import Pickup from './Pickup';
 import ListingImage from '../common/ListingImage';
 import { paymentsAPI } from '../../api';
@@ -12,6 +13,7 @@ import { initiatePayment } from '../../lib/razorpay';
 import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
+import { hi as hindiDateLocale } from 'date-fns/locale';
 import {
     Calendar, Star, ChevronDown, ChevronUp,
     Package, CheckCircle, XCircle, Clock, AlertTriangle, Loader2
@@ -30,6 +32,8 @@ const statusConfig = {
 };
 
 export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate }) {
+    const { t, lang } = useLanguage();
+    const dateOptions = lang === 'hi' ? { locale: hindiDateLocale } : undefined;
     const { user } = useAuth();
     const [extensionDate, setExtensionDate] = useState('');
     const [extensionQuote, setExtensionQuote] = useState(null);
@@ -161,27 +165,27 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                             <Link to={`/listings/${booking.listing?.slug || booking.listing?._id}`} className="font-bold text-surface-950 hover:text-primary-500 transition-colors line-clamp-1">
                                 {booking.listing?.title}
                             </Link>
-                            <p className="text-xs text-surface-800 font-bold uppercase tracking-wider mt-0.5">{booking.listing?.category}</p>
+                            <p className="text-xs text-surface-800 font-bold uppercase tracking-wider mt-0.5">{booking.listing?.category && t(booking.listing.category)}</p>
                         </div>
                         <span className={`badge flex-shrink-0 shadow-sm font-bold uppercase tracking-wider ${cfg.color}`}>
                             <StatusIcon className="w-3 h-3 mr-1 inline" />
-                            {cfg.label}
+                            {t(cfg.label)}
                         </span>
                     </div>
 
                     <div className="flex flex-wrap gap-3 mt-2">
                         <span className="flex items-center gap-1 text-xs text-surface-800 font-medium">
                             <Calendar className="w-3 h-3 text-primary-500" />
-                            {format(new Date(booking.startDate), 'MMM d')} — {format(new Date(booking.endDate), 'MMM d, yyyy')}
+                            {format(new Date(booking.startDate), 'MMM d', dateOptions)} — {format(new Date(booking.endDate), 'MMM d, yyyy', dateOptions)}
                         </span>
                         <span className="flex items-center gap-1 text-xs text-surface-800 font-medium">
                             <Clock className="w-3 h-3 text-primary-500" />
-                            {booking.totalDays} day{booking.totalDays > 1 ? 's' : ''}
+                            {booking.totalDays} {t("day")}{booking.totalDays > 1 ? 's' : ''}
                         </span>
                         {isOwner ? (
-                            <span className="text-xs text-surface-800 font-medium">Renter: <span className="text-surface-950 font-bold">{booking.renter?.name}</span></span>
+                            <span className="text-xs text-surface-800 font-medium">{t("Renter:")} <span className="text-surface-950 font-bold">{booking.renter?.name}</span></span>
                         ) : (
-                            <span className="text-xs text-surface-800 font-medium">Owner: <span className="text-surface-950 font-bold">{booking.owner?.name}</span></span>
+                            <span className="text-xs text-surface-800 font-medium">{t("Owner:")} <span className="text-surface-950 font-bold">{booking.owner?.name}</span></span>
                         )}
                     </div>
 
@@ -189,7 +193,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                     <div className="flex items-center justify-between mt-3">
                         <span className="font-bold text-surface-950">{formatINR(booking.pricing?.totalAmount)}</span>
                         <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex items-center gap-1 text-xs font-bold text-surface-700 hover:text-primary-500 transition-colors">
-                            {expanded ? <><ChevronUp className="w-3.5 h-3.5" /> Less</> : <><ChevronDown className="w-3.5 h-3.5" /> Details</>}
+                            {expanded ? <><ChevronUp className="w-3.5 h-3.5" /> {t("Less")}</> : <><ChevronDown className="w-3.5 h-3.5" /> {t("Details")}</>}
                         </button>
                     </div>
                 </div>
@@ -199,21 +203,21 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
             {expanded && (
                 <div className="border-t border-primary-500/10 p-5 space-y-4 bg-primary-500/5">
                     {!isOwner && booking.paymentStatus === 'unpaid' && <div>
-                        <button disabled={Boolean(actionLoading)} className="underline py-2" onClick={() => handlePayment(true)}>Check payment status</button>
+                        <button disabled={Boolean(actionLoading)} className="underline py-2" onClick={() => handlePayment(true)}>{t("Check payment status")}</button>
                         <p role="status">{paymentMessage}</p>
                     </div>}
                     <PriceSummary pricing={booking.pricing} discount={booking.discount} owner={isOwner} extension={Boolean(booking.extensionOf)} />
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <p className="font-semibold">Payment · {booking.paymentStatus?.replaceAll('_', ' ') || 'Unavailable'}</p>
-                        <Link className="underline" to={'/assistant?booking=' + booking._id} state={{ contextTitle: booking.listing?.title }}>Ask about this booking</Link>
+                        <p className="font-semibold">Payment · {booking.paymentStatus ? t(booking.paymentStatus.replaceAll('_', ' ')) : t('Unavailable')}</p>
+                        <Link className="underline" to={'/assistant?booking=' + booking._id} state={{ contextTitle: booking.listing?.title }}>{t("Ask about this booking")}</Link>
                     </div>
-                    {isOwner && booking.paymentDetails?.paymentId && <p className="break-all text-xs text-surface-700">Payment reference {booking.paymentDetails.paymentId}</p>}
+                    {isOwner && booking.paymentDetails?.paymentId && <p className="break-all text-xs text-surface-700">{t("Payment reference")} {booking.paymentDetails.paymentId}</p>}
 
                     <Pickup booking={booking} isOwner={isOwner} onUpdate={onUpdate} />
                     {!!booking.timeline?.length && <details>
-                        <summary className="cursor-pointer py-3 font-semibold">Booking history</summary>
+                        <summary className="cursor-pointer py-3 font-semibold">{t("Booking history")}</summary>
                         <ol className="space-y-3 border-l pl-4">{booking.timeline.map((event, index) =>
-                            <li key={event._id || index} className="capitalize">{event.status.replaceAll('_', ' ')}
+                            <li key={event._id || index} className="capitalize">{t(event.status.replaceAll('_', ' '))}
                                 {event.timestamp && <time className="block text-sm text-surface-600">{new Date(event.timestamp).toLocaleString()}</time>}
                             </li>)}</ol>
                     </details>}
@@ -305,7 +309,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                     {/* Raise Dispute button for completed/problematic rentals */}
                     {!isOwner && (booking.status === 'completed' || booking.status === 'active') && (
                         <button onClick={() => setShowDispute(!showDispute)} className="w-full py-2.5 rounded-xl text-sm font-bold border-2 border-amber-500/20 text-amber-600 hover:bg-amber-500/5 transition-all">
-                            {showDispute ? 'Cancel' : '⚠️ Raise Dispute'}
+                            {showDispute ? t("Cancel") : '⚠️ Raise Dispute'}
                         </button>
                     )}
 
@@ -392,7 +396,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                                 <button onClick={handleReview} disabled={reviewLoading} className="flex-1 py-2 rounded-xl btn-primary text-sm font-bold shadow-lg shadow-primary-500/20 relative z-10 disabled:opacity-60">
                                     <span className="relative z-10">{reviewLoading ? 'Submitting...' : 'Submit Review(s)'}</span>
                                 </button>
-                                <button onClick={() => setShowReview(false)} className="px-4 py-2 rounded-xl btn-ghost text-sm font-bold border-white/50">Cancel</button>
+                                <button onClick={() => setShowReview(false)} className="px-4 py-2 rounded-xl btn-ghost text-sm font-bold border-white/50">{t("Cancel")}</button>
                             </div>
                         </div>
                     )}
@@ -422,7 +426,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-surface-700 uppercase mb-1">Description</label>
+                                <label className="block text-xs font-bold text-surface-700 uppercase mb-1">{t("Description")}</label>
                                 <textarea
                                     value={disputeForm.description}
                                     onChange={e => setDisputeForm(f => ({ ...f, description: e.target.value }))}
@@ -436,7 +440,7 @@ export default function BookingCard({ booking, onStatusUpdate, isOwner, onUpdate
                                 <button onClick={handleDispute} disabled={disputeLoading} className="flex-1 py-2 rounded-xl bg-amber-500 text-white text-sm font-bold shadow-lg shadow-amber-500/20 disabled:opacity-60">
                                     {disputeLoading ? 'Submitting...' : 'Submit Dispute'}
                                 </button>
-                                <button onClick={() => setShowDispute(false)} className="px-4 py-2 rounded-xl btn-ghost text-sm font-bold border-white/50">Cancel</button>
+                                <button onClick={() => setShowDispute(false)} className="px-4 py-2 rounded-xl btn-ghost text-sm font-bold border-white/50">{t("Cancel")}</button>
                             </div>
                         </div>
                     )}

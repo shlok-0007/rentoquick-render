@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import Panel from '../components/ui/Panel';
 import DeleteAction from '../components/ui/DeleteAction';
 import { Link } from 'react-router-dom';
@@ -8,6 +9,7 @@ import { Users, Package, BarChart3, CheckCircle, XCircle, ShieldAlert, Ban, User
 import toast from 'react-hot-toast';
 
 export default function AdminDashboard() {
+    const { t } = useLanguage();
     const [stats, setStats] = useState(null);
     const [users, setUsers] = useState([]);
     const [listings, setListings] = useState([]);
@@ -95,7 +97,7 @@ export default function AdminDashboard() {
 
     if (loading) return <p role="status" className="p-6">Loading admin dashboard…</p>;
     if (loadError || !stats) return <div className="space-y-2 p-6"><p role="alert">Could not load the admin dashboard.</p>
-        <button className="underline" onClick={() => { setLoading(true); setLoadError(false); retryLoad(value => value + 1); }}>Retry</button></div>;
+        <button className="underline" onClick={() => { setLoading(true); setLoadError(false); retryLoad(value => value + 1); }}>{t("Retry")}</button></div>;
 
     const finance = stats.finance;
     const cards = [
@@ -116,7 +118,7 @@ export default function AdminDashboard() {
                 <header className="mb-8">
                     <h1 className="font-display text-4xl font-bold text-surface-950 flex items-center gap-3">
                         <ShieldAlert className="w-10 h-10 text-primary-500" />
-                        Admin dashboard
+                        {t("Admin dashboard")}
                     </h1>
                 </header>
 
@@ -162,7 +164,7 @@ export default function AdminDashboard() {
                                     ['Unallocated partial refunds', finance?.unallocatedRefunds],
                                     ['Payments flagged for reconciliation', stats.paymentReconciliations],
                                     ['Cancelled transactions', finance?.cancellations],
-                                ].map(([label, value]) => <div className="flex justify-between gap-4" key={label}><dt>{label}</dt><dd className="font-semibold">{value ?? 'Unavailable'}</dd></div>)}
+                                ].map(([label, value]) => <div className="flex justify-between gap-4" key={label}><dt>{label}</dt><dd className="font-semibold">{value ?? t("Unavailable")}</dd></div>)}
                             </dl>
                             <Link className="inline-block text-sm font-semibold underline" to="/disputes">Review disputes and evidence</Link>
                         </section>
@@ -170,8 +172,8 @@ export default function AdminDashboard() {
                             <h2 className="font-bold">Commission settings</h2>
                             <p className="text-sm text-surface-700">Server rates for new bookings</p>
                             <dl className="space-y-1 text-sm">
-                                <div className="flex justify-between gap-4"><dt>Owner commission</dt><dd>{formatRate(stats.commissionSettings?.ownerCommissionRate)}</dd></div>
-                                <div className="flex justify-between gap-4"><dt>Renter service fee</dt><dd>{formatRate(stats.commissionSettings?.renterServiceFeeRate)}</dd></div>
+                                <div className="flex justify-between gap-4"><dt>{t("Owner commission")}</dt><dd>{formatRate(stats.commissionSettings?.ownerCommissionRate)}</dd></div>
+                                <div className="flex justify-between gap-4"><dt>{t("Renter service fee")}</dt><dd>{formatRate(stats.commissionSettings?.renterServiceFeeRate)}</dd></div>
                             </dl>
                         </section>
                     </div>
@@ -205,8 +207,8 @@ export default function AdminDashboard() {
                                     <thead className="bg-surface-100/50 text-[10px] font-bold uppercase text-surface-700 tracking-widest">
                                         <tr>
                                             <th className="px-6 py-4">Item</th>
-                                            <th className="px-6 py-4">Owner</th>
-                                            <th className="px-6 py-4">Status</th>
+                                            <th className="px-6 py-4">{t("Owner")}</th>
+                                            <th className="px-6 py-4">{t("Status")}</th>
                                             <th className="px-6 py-4 text-right">Actions</th>
                                         </tr>
                                     </thead>
@@ -218,7 +220,7 @@ export default function AdminDashboard() {
                                                         <img src={listing.images?.[0]?.url} className="w-10 h-10 rounded-xl object-cover shadow-sm" alt="" />
                                                         <div>
                                                             <p className="font-bold text-surface-950 text-sm line-clamp-1">{listing.title}</p>
-                                                            <p className="text-[10px] text-surface-700 font-bold uppercase">₹{listing.pricePerDay}/day</p>
+                                                            <p className="text-[10px] text-surface-700 font-bold uppercase">₹{listing.pricePerDay}{t("/day")}</p>
                                                         </div>
                                                     </div>
                                                 </td>
@@ -227,7 +229,7 @@ export default function AdminDashboard() {
                                                     <p className="text-xs text-surface-700 font-medium">{listing.owner?.email}</p>
                                                 </td>
                                                 <td className="px-6 py-4">
-                                                    <span className="badge status-pending font-bold text-[10px] uppercase">Pending</span>
+                                                    <span className="badge status-pending font-bold text-[10px] uppercase">{t("Pending")}</span>
                                                 </td>
                                                 <td className="px-6 py-4 text-right">
                                                     <div className="flex gap-2 justify-end">
@@ -284,7 +286,7 @@ export default function AdminDashboard() {
                                     <tr>
                                         <th className="px-6 py-4">User</th>
                                         <th className="px-6 py-4">Role</th>
-                                        <th className="px-6 py-4">Status</th>
+                                        <th className="px-6 py-4">{t("Status")}</th>
                                         <th className="px-6 py-4">Joined</th>
                                         <th className="px-6 py-4 text-right">Actions</th>
                                     </tr>
@@ -306,7 +308,7 @@ export default function AdminDashboard() {
                                             </td>
                                             <td className="px-6 py-4">
                                                 <span className={`badge font-bold text-[10px] uppercase ${!user.isSuspended ? 'status-completed' : 'status-cancelled'}`}>
-                                                    {!user.isSuspended ? 'Active' : 'Suspended'}
+                                                    {!user.isSuspended ? t("Active") : 'Suspended'}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-xs text-surface-700 font-medium">
@@ -339,9 +341,9 @@ export default function AdminDashboard() {
 
                 {activeTab === 'listings' && (listingPage > 1 || hasMoreListings) && (
                     <nav aria-label="Admin listing pages" className="flex justify-center gap-4 my-4">
-                        <button disabled={loadingListings || listingPage === 1} onClick={() => openListingPage(listingPage - 1)}>Previous</button>
-                        <span>Page {listingPage}</span>
-                        <button disabled={loadingListings || !hasMoreListings} onClick={() => openListingPage(listingPage + 1)}>Next</button>
+                        <button disabled={loadingListings || listingPage === 1} onClick={() => openListingPage(listingPage - 1)}>{t("Previous")}</button>
+                        <span>{t("Page")} {listingPage}</span>
+                        <button disabled={loadingListings || !hasMoreListings} onClick={() => openListingPage(listingPage + 1)}>{t("Next")}</button>
                     </nav>
                 )}
                 {/* Listings Tab */}
@@ -350,7 +352,7 @@ export default function AdminDashboard() {
                         <div className="p-6 border-b border-primary-500/10 bg-primary-500/5">
                             <h2 className="font-bold text-xl text-surface-950 flex items-center gap-2">
                                 <Package className="w-5 h-5 text-primary-500" />
-                                Listings
+                                {t("Listings")}
                             </h2>
                         </div>
                         <div className="overflow-x-auto overscroll-contain">
@@ -358,9 +360,9 @@ export default function AdminDashboard() {
                                 <thead className="bg-surface-100/50 text-[10px] font-bold uppercase text-surface-700 tracking-widest">
                                     <tr>
                                         <th className="px-6 py-4">Item</th>
-                                        <th className="px-6 py-4">Category</th>
-                                        <th className="px-6 py-4">Owner</th>
-                                        <th className="px-6 py-4">Status</th>
+                                        <th className="px-6 py-4">{t("Category")}</th>
+                                        <th className="px-6 py-4">{t("Owner")}</th>
+                                        <th className="px-6 py-4">{t("Status")}</th>
                                         <th className="px-6 py-4 text-right">Actions</th>
                                     </tr>
                                 </thead>
@@ -372,7 +374,7 @@ export default function AdminDashboard() {
                                                     <img src={listing.images?.[0]?.url} className="w-10 h-10 rounded-xl object-cover shadow-sm" alt="" />
                                                     <div>
                                                         <p className="font-bold text-surface-950 text-sm line-clamp-1">{listing.title}</p>
-                                                        <p className="text-[10px] text-surface-700 font-bold">₹{listing.pricePerDay}/day · {listing.totalRentals || 0} rentals</p>
+                                                        <p className="text-[10px] text-surface-700 font-bold">₹{listing.pricePerDay}/day · {listing.totalRentals || 0} {t("rentals")}</p>
                                                     </div>
                                                 </div>
                                             </td>
@@ -380,7 +382,7 @@ export default function AdminDashboard() {
                                             <td className="px-6 py-4 text-sm text-surface-950 font-medium">{listing.owner?.name}</td>
                                             <td className="px-6 py-4">
                                                 <span className={`badge font-bold text-[10px] uppercase ${listing.isActive ? 'status-completed' : 'status-pending'}`}>
-                                                    {listing.isActive ? 'Active' : listing.moderationPending ? 'Pending' : 'Inactive'}
+                                                    {listing.isActive ? t("Active") : listing.moderationPending ? t("Pending") : 'Inactive'}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-right">
@@ -406,6 +408,7 @@ export default function AdminDashboard() {
     );
 }
 function AdminAction({ action, name, onConfirm, trigger }) {
+    const { t } = useLanguage();
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     async function confirm() {
@@ -421,8 +424,8 @@ function AdminAction({ action, name, onConfirm, trigger }) {
         <p>{action === 'Approve' ? 'This listing will be visible in the marketplace.' :
             action === 'Suspend' ? 'This user will lose access to their account.' : 'This restores access to the account.'}</p>
         <div className="panel-actions">
-            <button disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-            <button disabled={busy} className="btn-primary" onClick={confirm}>{busy ? 'Saving…' : action}</button>
+            <button disabled={busy} onClick={() => setOpen(false)}>{t("Cancel")}</button>
+            <button disabled={busy} className="btn-primary" onClick={confirm}>{busy ? t("Saving…") : action}</button>
         </div>
     </Panel>;
 }

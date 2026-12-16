@@ -1,8 +1,10 @@
+import { useLanguage } from '../../context/LanguageContext';
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import Panel from './Panel';
 
 export default function DeleteAction({ name, onDelete }) {
+    const { t } = useLanguage();
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -26,8 +28,8 @@ export default function DeleteAction({ name, onDelete }) {
             <p>This removes the saved record permanently.</p>
             {failed && <p role="alert">Deletion failed. Please try again.</p>}
             <div className="panel-actions">
-                <button disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-                <button className="bg-red-700 text-white" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Delete'}</button>
+                <button disabled={busy} onClick={() => setOpen(false)}>{t("Cancel")}</button>
+                <button className="bg-red-700 text-white" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : t("Delete")}</button>
             </div>
         </Panel>
     );

@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import Retry from '../components/ui/Retry';
 import DeleteAction from '../components/ui/DeleteAction';
 import { useState, useEffect } from 'react';
@@ -8,6 +9,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 
 export default function SavedSearchesPage() {
+    const { t } = useLanguage();
     const [searches, setSearches] = useState([]);
     const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -55,7 +57,7 @@ export default function SavedSearchesPage() {
             <div className="flex items-center justify-between mb-8">
                 <div>
                     <h1 className="text-3xl font-bold text-surface-900 mb-2 flex items-center gap-3">
-                        <Bookmark className="w-8 h-8 text-primary-500" /> Saved Searches
+                        <Bookmark className="w-8 h-8 text-primary-500" /> {t("Saved Searches")}
                     </h1>
                     <p className="text-surface-500">Manage your saved filters and get notified when new items match.</p>
                 </div>
@@ -66,7 +68,7 @@ export default function SavedSearchesPage() {
                     <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mx-auto mb-6">
                         <Search className="w-10 h-10 text-surface-300" />
                     </div>
-                    <h2 className="text-xl font-bold text-surface-900 mb-2">No saved searches yet</h2>
+                    <h2 className="text-xl font-bold text-surface-900 mb-2">{t("No saved searches yet")}</h2>
                     <p className="text-surface-500 mb-8 max-w-sm mx-auto">
                         Search for items you're interested in and click "Save Search" to see them here later.
                     </p>
@@ -119,7 +121,7 @@ export default function SavedSearchesPage() {
                                         : `/listings?${new URLSearchParams(search.filters).toString()}`}
                                     className="h-12 px-6 bg-surface-900 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-black transition-all"
                                 >
-                                    View <Search className="w-4 h-4" />
+                                    {t("View")} <Search className="w-4 h-4" />
                                 </Link>
 
                                 <DeleteAction name={search.name} onDelete={() => handleDelete(search._id)} />

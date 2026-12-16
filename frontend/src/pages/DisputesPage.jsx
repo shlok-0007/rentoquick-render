@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import Retry from '../components/ui/Retry';
 import { ConditionPhotos } from '../components/bookings/BookingHandover';
 import { useState, useEffect, useCallback } from 'react';
@@ -8,6 +9,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 
 export default function DisputesPage() {
+    const { t } = useLanguage();
     const [disputes, setDisputes] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedDispute, setSelectedDispute] = useState(null);
@@ -94,7 +96,7 @@ export default function DisputesPage() {
                 <div className="w-full md:w-1/3 lg:w-1/4 space-y-4">
                     <div className="flex items-center justify-between mb-6">
                         <h1 className="text-2xl font-bold text-surface-900 flex items-center gap-2">
-                            <Gavel className="w-6 h-6 text-primary-500" /> Resolution Center
+                            <Gavel className="w-6 h-6 text-primary-500" /> {t("Resolution Center")}
                         </h1>
                     </div>
 
@@ -103,7 +105,7 @@ export default function DisputesPage() {
                             <div className="w-12 h-12 bg-surface-50 rounded-full flex items-center justify-center mx-auto mb-3">
                                 <AlertCircle className="w-6 h-6 text-surface-400" />
                             </div>
-                            <p className="text-surface-500">No disputes found</p>
+                            <p className="text-surface-500">{t("No disputes found")}</p>
                         </div>
                     ) : (
                         <div className="space-y-3 overflow-y-auto max-h-[calc(100vh-200px)]">

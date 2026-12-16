@@ -2,7 +2,7 @@ const Listing = require('../models/Listing');
 const Booking = require('../models/Booking');
 const { isCloudinaryConfigured } = require('../utils/cloudinary');
 const axios = require('axios').create({ timeout: 8000 }); // bound geocoding calls
-const { scoreRentability } = require('../services/rentabilityScorer');
+const { checkListingEligibility } = require('../services/listingEligibility');
 
 const reservedStatuses = require('../utils/reservations');
 const { checkAvailability: checkBookingAvailability } = require('../services/availability');
@@ -262,22 +262,11 @@ async function checkSavedSearches(listing) {
 // POST /api/listings
 exports.createListing = async (req, res, next) => {
     try {
-        // ── FINAL GATE: Rentability check before listing creation ──
-        const rentabilityResult = scoreRentability({
-            title: req.body.title || '',
-            category: req.body.category || '',
-            price: Number(req.body.pricePerDay) || 0,
-        });
-
-        if (!rentabilityResult.rentable && rentabilityResult.score < 0) {
-            return res.status(400).json({
-                success: false,
-                message: 'This type of product cannot be listed for rent.',
-                rentability: rentabilityResult,
-            });
-        }
-
-        const listingData = { ...req.body, owner: req.user._id };
+        const item = { ...req.body };
+        delete item.rentalPolicyAccepted;
+        const issue = checkListingEligibility(item);
+        if (issue) return res.status(400).json({ success: false, ...issue });
+        const listingData = { ...item, owner: req.user._id };
 
         // Handle image uploads if present
         if (req.files && req.files.length > 0) {
@@ -383,6 +372,13 @@ exports.updateListing = async (req, res, next) => {
             if (req.body[field] !== undefined) {
                 updates[field] = req.body[field];
             }
+        }
+
+        const title = updates.title ?? listing.title;
+        const category = updates.category ?? listing.category;
+        if (title !== listing.title || category !== listing.category) {
+            const issue = checkListingEligibility({ title, category });
+            if (issue) return res.status(400).json({ success: false, ...issue });
         }
 
         listing = await Listing.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updates, {

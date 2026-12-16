@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { formatINR, formatRate } from '../lib/marketplaceFormat';
 import { useState, useEffect } from 'react';
 import { analyticsAPI } from '../api';
@@ -5,6 +6,7 @@ import { TrendingUp, DollarSign, Package, Calendar, ArrowUpRight, Star, Eye, Bar
 import toast from 'react-hot-toast';
 
 export default function AnalyticsPage() {
+    const { t } = useLanguage();
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const [loadAttempt, setLoadAttempt] = useState(0);
@@ -40,7 +42,7 @@ export default function AnalyticsPage() {
 
     if (loading) return <div className="min-h-screen flex items-center justify-center bg-surface-50"><p role="status">Loading owner analytics…</p></div>;
 
-    if (!stats) return <div className="mx-auto max-w-6xl space-y-2 p-6"><p role="alert">Could not load owner analytics.</p><button className="underline" onClick={() => { setLoading(true); setLoadAttempt(attempt => attempt + 1); }}>Retry</button></div>;
+    if (!stats) return <div className="mx-auto max-w-6xl space-y-2 p-6"><p role="alert">Could not load owner analytics.</p><button className="underline" onClick={() => { setLoading(true); setLoadAttempt(attempt => attempt + 1); }}>{t("Retry")}</button></div>;
 
     const finance = stats.finance;
     const currentMonth = stats.monthlyRevenueData?.find(row => row._id === new Date().toISOString().slice(0, 7));
@@ -93,7 +95,7 @@ export default function AnalyticsPage() {
                     <div className="space-y-3">
                         <h2 className="font-bold">Completed rental breakdown · all time</h2>
                         <dl className="space-y-2 text-sm">
-                            <div className="flex justify-between gap-3"><dt>Rental subtotal</dt><dd>{formatINR(finance?.earned?.rentalSubtotal)}</dd></div>
+                            <div className="flex justify-between gap-3"><dt>{t("Rental subtotal")}</dt><dd>{formatINR(finance?.earned?.rentalSubtotal)}</dd></div>
                             <div className="flex justify-between gap-3"><dt>Recorded owner commission</dt><dd>{formatINR(finance?.earned?.ownerCommission)}</dd></div>
                         </dl>
                         <p className="text-sm text-surface-700">Owner commission on new bookings · {formatRate(stats.commissionSettings?.ownerCommissionRate)}</p>
@@ -122,7 +124,7 @@ export default function AnalyticsPage() {
                                 {monthlyData.map(entry => <li key={entry._id}>
                                     <div className="flex flex-wrap justify-between gap-2 text-sm">
                                         <span>{getMonthLabel(entry._id)}</span>
-                                        <span className="font-semibold">{formatINR(entry.revenue)} · {entry.count} {entry.count === 1 ? 'booking' : 'bookings'}</span>
+                                        <span className="font-semibold">{formatINR(entry.revenue)} · {entry.count} {entry.count === 1 ? t("booking") : t("bookings")}</span>
                                     </div>
                                     <div className="mt-1 h-2 rounded-full bg-surface-100" aria-hidden="true">
                                         <div className="h-full rounded-full bg-primary-600" style={{ width: Math.max(entry.revenue, 0) / maxRevenue * 100 + '%' }} />
@@ -192,7 +194,7 @@ export default function AnalyticsPage() {
                             </div>
                             <details className="mt-4">
                                 <summary className="cursor-pointer py-2 font-semibold">Monthly booking counts</summary>
-                                <table className="w-full text-left"><thead><tr><th>Month</th><th>Bookings</th></tr></thead>
+                                <table className="w-full text-left"><thead><tr><th>Month</th><th>{t("Bookings")}</th></tr></thead>
                                     <tbody>{bookingTrends.map(row => <tr key={JSON.stringify(row._id)}>
                                         <th scope="row">{getMonthLabel(row._id)}</th><td>{row.total}</td>
                                     </tr>)}</tbody>
@@ -215,7 +217,7 @@ export default function AnalyticsPage() {
                                         <img src={listing.images?.[0]?.url} className="w-10 h-10 rounded-lg object-cover shadow-sm" alt="" />
                                         <div className="flex-1 min-w-0">
                                             <p className="font-bold text-surface-950 text-sm truncate">{listing.title}</p>
-                                            <p className="text-[10px] text-surface-700 font-medium">₹{listing.pricePerDay}/day</p>
+                                            <p className="text-[10px] text-surface-700 font-medium">₹{listing.pricePerDay}{t("/day")}</p>
                                         </div>
                                         <div className="text-right flex-shrink-0">
                                             <div className="flex items-center gap-1 text-xs text-surface-700 font-medium">

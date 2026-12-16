@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { TrustSummary } from './TrustPage';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -66,6 +67,7 @@ function ReviewCard({ review }) {
 }
 
 export default function ProfilePage() {
+    const { t } = useLanguage();
     const { user, updateUser } = useAuth();
     const [editing, setEditing] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -263,21 +265,21 @@ export default function ProfilePage() {
                             {editing ? (
                                 <div className="flex gap-2">
                                     <button onClick={() => setEditing(false)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg btn-ghost text-sm font-bold border-white/50">
-                                        <X className="w-4 h-4" /> Cancel
+                                        <X className="w-4 h-4" /> {t("Cancel")}
                                     </button>
                                     <button onClick={handleSave} disabled={loading} className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg btn-primary text-sm font-bold relative z-10 disabled:opacity-70 shadow-lg shadow-primary-500/20">
                                         <Save className="w-4 h-4 relative z-10" />
-                                        <span className="relative z-10">{loading ? 'Saving...' : 'Save Changes'}</span>
+                                        <span className="relative z-10">{loading ? t("Saving...") : t("Save Changes")}</span>
                                     </button>
                                 </div>
                             ) : (
                                 <div className="flex gap-2 flex-wrap">
                                     <button onClick={() => setEditing(true)} className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg btn-ghost text-sm font-bold text-primary-500 border-primary-500/10">
-                                        <Edit2 className="w-4 h-4" /> Edit Profile
+                                        <Edit2 className="w-4 h-4" /> {t("Edit Profile")}
                                     </button>
                                     <label className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg btn-ghost text-sm font-bold text-primary-500 border-primary-500/10 cursor-pointer hover:bg-primary-500/5 transition-colors">
                                         <Camera className="w-4 h-4" />
-                                        {avatarLoading ? 'Uploading...' : 'Change Photo'}
+                                        {avatarLoading ? t("Uploading...") : 'Change Photo'}
                                         <input
                                             type="file"
                                             accept="image/jpeg,image/png,image/webp"
@@ -313,13 +315,13 @@ export default function ProfilePage() {
                                 )}
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Email</label>
+                                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">{t("Email")}</label>
                                 <p className="text-surface-950 font-bold text-sm px-1 flex items-center gap-2">
                                     {user?.email}
                                 </p>
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">Phone</label>
+                                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">{t("Phone")}</label>
                                 {editing ? (
                                     <input value={form.phone} onChange={e => update('phone', e.target.value)} placeholder="9876543210" pattern="[6-9][0-9]{9}" title="Invalid Indian phone number (10 digits starting with 6, 7, 8, or 9)" className="w-full px-4 py-2.5 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium" />
                                 ) : (
@@ -327,7 +329,7 @@ export default function ProfilePage() {
                                 )}
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">City</label>
+                                <label className="block text-xs font-bold text-surface-800 uppercase tracking-wider mb-2">{t("City")}</label>
                                 {editing ? (
                                     <input value={form.location.city} onChange={e => update('location', { ...form.location, city: e.target.value })} placeholder="Mumbai" required title="City is required" className="w-full px-4 py-2.5 rounded-xl input-dark text-sm bg-white/60 focus:bg-white border-primary-500/10 transition-all font-medium" />
                                 ) : (
@@ -361,7 +363,7 @@ export default function ProfilePage() {
                                             <Star key={s} className={`w-5 h-5 ${s <= Math.round(user?.rating?.average || 0) ? 'text-amber-400 fill-current' : 'text-surface-200'}`} />
                                         ))}
                                     </div>
-                                    <p className="text-sm text-surface-500 font-medium">{user?.rating?.count || 0} reviews</p>
+                                    <p className="text-sm text-surface-500 font-medium">{user?.rating?.count || 0} {t("reviews")}</p>
                                 </div>
 
                                 {/* Rating breakdown bars */}
@@ -419,7 +421,7 @@ export default function ProfilePage() {
                                 </p>
                                 {userReviews.length === 0 && (
                                     <Link to="/listings" className="inline-flex items-center gap-2 btn-primary px-6 py-3 rounded-xl font-semibold relative z-10 shadow-lg shadow-primary-500/20">
-                                        <span className="relative z-10">Browse Listings</span>
+                                        <span className="relative z-10">{t("Browse Listings")}</span>
                                     </Link>
                                 )}
                             </div>
