@@ -94,8 +94,78 @@ test('listing eligibility permits low-cost durable items and rejects excluded go
     assert.equal(checkListingEligibility({ title: 'Used engineering textbook', category: 'Books & Textbooks', pricePerDay: 30 }), null);
     assert.equal(checkListingEligibility({ title: 'Camera with lens and tripod bundle', category: 'Cameras & Photography' }), null);
     assert.equal(checkListingEligibility({ title: 'Software license', category: 'Laptops & Computers' }).code, 'ITEM_NOT_RENTABLE');
-    assert.equal(checkListingEligibility({ title: 'सिगरेट का पैकेट', category: 'Other' }).code, 'RENTAL_CATEGORY_REQUIRED');
+    assert.equal(checkListingEligibility({ title: 'Desk fan', category: 'Other' }).code, 'RENTAL_CATEGORY_REQUIRED');
     assert.equal(checkListingEligibility({ title: 'सिगरेट का पैकेट', category: 'Electronics & Gadgets' }).code, 'ITEM_NOT_RENTABLE');
+});
+
+test('high product confidence cannot approve ineligible items', () => {
+    const { checkListingEligibility, assessProductMatch } = require('../src/services/listingEligibility');
+    const match = { isValid: true, rentalEligible: true, confidenceScore: 99, standardizedCategory: 'Kitchen Appliances' };
+
+    for (const title of ['Cadbury Dairy Milk', 'Lay’s Classic Potato Chips', 'Coca-Cola 750 ml', 'Chocolate cake', 'नमकीन का पैकेट']) {
+        const item = { title, category: 'Kitchen Appliances' };
+        assert.equal(checkListingEligibility(item).code, 'ITEM_NOT_RENTABLE', title);
+        assert.equal(assessProductMatch(item, match).code, 'ITEM_NOT_RENTABLE', title);
+    }
+    for (const title of ['Digital camera', 'Apple MacBook Pro', 'Rice cooker', 'Coffee machine', 'Chocolate fountain']) {
+        assert.equal(assessProductMatch({ title }, match), null, title);
+    }
+    assert.equal(assessProductMatch({ title: 'Unknown brand' }, { ...match, rentalEligible: false }).code, 'ITEM_NOT_RENTABLE');
+    assert.equal(assessProductMatch({ title: 'Unknown brand' }, { ...match, rentalEligible: undefined }).code, 'RENTAL_ELIGIBILITY_UNCONFIRMED');
+    assert.equal(assessProductMatch({ title: 'Unknown brand' }, { ...match, standardizedCategory: 'Food & Beverages' }).code, 'ITEM_NOT_RENTABLE');
+});
+
+test('product search, verification and suggestions reject food before calling providers', async t => {
+    const user = { _id: userId, isEmailVerified: true, isSuspended: false, tokenVersion: 0 };
+    t.mock.method(User, 'findById', async () => user);
+    const app = express().use(express.json())
+        .use('/products', require('../src/routes/products'))
+        .use('/ai', require('../src/routes/ai'));
+    const server = app.listen(0);
+    t.after(() => server.close());
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const headers = { Authorization: `Bearer ${generateToken(user)}`, 'Content-Type': 'application/json' };
+    for (const [route, data] of [
+        ['/products/search?q=Cadbury%20Chocolate', null],
+        ['/products/verify', { title: 'Cadbury Chocolate', category: 'Kitchen Appliances' }],
+        ['/ai/suggest', { productTitle: 'Cadbury Chocolate' }],
+    ]) {
+        const response = await fetch(base + route, { method: data ? 'POST' : 'GET', headers, body: data ? JSON.stringify(data) : undefined });
+        assert.equal(response.status, 422, route);
+        const result = await response.json();
+        assert.equal(result.code, 'ITEM_NOT_RENTABLE', route);
+        assert.equal(result.verification?.confidenceScore, undefined);
+    }
+});
+
+test('AI response with 99% confidence and an ineligible item produces no verification or suggestions', async t => {
+    const OpenAI = require('openai');
+    const ProductCache = require('../src/models/ProductCache');
+    const { verifyProduct } = require('../src/services/grokVerifyService');
+    const { suggestListing } = require('../src/services/aiSuggestService');
+    const originalKey = process.env.GROQ_API_KEY;
+    process.env.GROQ_API_KEY = 'test-key';
+    t.after(() => {
+        if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+        else process.env.GROQ_API_KEY = originalKey;
+    });
+    t.mock.method(OpenAI.Chat.Completions.prototype, 'create', async () => ({
+        choices: [{ message: { content: JSON.stringify({
+            isValid: true, confidenceScore: 99, rentalEligible: false,
+            standardizedCategory: 'Kitchen Appliances', category: 'Kitchen Appliances',
+        }) } }],
+    }));
+    t.mock.method(ProductCache, 'findOne', () => ({ lean: async () => null }));
+    const cacheWrite = t.mock.method(ProductCache, 'findOneAndUpdate', async () => {});
+
+    const verification = await verifyProduct({ title: 'Sample specialty product' });
+    assert.equal(verification.eligibilityIssue.code, 'ITEM_NOT_RENTABLE');
+    assert.equal(verification.confidenceScore, undefined);
+    const suggestion = await suggestListing('Sample specialty product');
+    assert.equal(suggestion.code, 'ITEM_NOT_RENTABLE');
+    assert.equal(suggestion.result, null);
+    assert.equal(cacheWrite.mock.callCount(), 0);
 });
 
 test('push subscribe route rejects a subscription without an endpoint', async t => {

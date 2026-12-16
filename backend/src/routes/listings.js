@@ -10,6 +10,7 @@ const { upload } = require('../utils/cloudinary');
 const validate = require('../middleware/validate');
 const { listingSchema } = require('../utils/validation');
 const { z } = require('zod');
+const { checkListingEligibility } = require('../services/listingEligibility');
 
 const createListingSchema = listingSchema.extend({
     rentalPolicyAccepted: z.literal(true, 'Confirm that the item meets the rental rules.'),
@@ -30,6 +31,11 @@ router.route('/')
     .post(protect, validate(createListingSchema), createListing);
 
 router.post('/upload', protect, upload.array('images', 5), uploadListingImages);
+router.post('/eligibility', protect, validate(listingSchema.pick({ title: true, category: true })), (req, res) => {
+    const issue = checkListingEligibility(req.body);
+    if (issue) return res.status(422).json({ success: false, ...issue });
+    return res.json({ success: true });
+});
 
 router.route('/:id')
     .get(optionalAuth, getListing)

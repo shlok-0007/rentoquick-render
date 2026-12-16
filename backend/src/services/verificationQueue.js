@@ -44,21 +44,23 @@ function initVerificationQueue(io) {
 
         // ── Worker: processes verification jobs ──
         worker = new Worker('product-verification', async (job) => {
-            const { listingId, title, description, userId } = job.data;
+            const { listingId, title, description, category, userId } = job.data;
 
-            const { verifyProduct } = require('./geminiVerifyService');
+            const { verifyProduct } = require('./grokVerifyService');
             const Listing = require('../models/Listing');
 
             console.log(`[VerifyQueue] Processing job ${job.id} for listing "${title}"`);
 
-            const verification = await verifyProduct({ title, description });
+            const verification = await verifyProduct({ title, description, category });
 
             if (!verification) {
                 throw new Error('Verification returned null');
             }
 
+            if (verification.eligibilityIssue) return verification;
+
             if (listingId) {
-                await Listing.findByIdAndUpdate(listingId, {
+                const saved = await Listing.findOneAndUpdate({ _id: listingId, owner: userId, title, description, category, deletedAt: null }, {
                     isVerifiedByAI: verification.isValid,
                     aiConfidenceScore: verification.confidenceScore,
                     standardizedCategory: verification.standardizedCategory || '',
@@ -67,6 +69,7 @@ function initVerificationQueue(io) {
                 }).catch((err) => {
                     console.warn(`[VerifyQueue] Failed to update listing ${listingId}:`, err.message);
                 });
+                if (!saved) return verification;
             }
 
             if (io && userId) {

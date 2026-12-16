@@ -17,6 +17,8 @@
 // Dictionaries (normalised to lowercase for matching)
 // ═════════════════════════════════════════════════════════════════════
 
+const { blockedItem, rentalRejection } = require('./listingEligibility');
+
 const BLOCKED_CATEGORIES = new Set([
     'food', 'grocery', 'beverage', 'snack',
     'pharmacy', 'medicine', 'supplement', 'vitamin',
@@ -105,6 +107,9 @@ function scoreRentability(product) {
         };
     }
 
+    if (blockedItem({ title: product.title, category: typeof product.category === 'string' ? product.category : '' })) {
+        return { rentable: false, score: -100, reason: rentalRejection().message, details: { hardBlock: true } };
+    }
     const title = product.title.toLowerCase().trim();
     const category = (product.category || '').toLowerCase().trim();
     const price = Number(product.price) || 0;

@@ -460,5 +460,15 @@
   "Owner": "मालिक",
   "Renter": "किराएदार",
   "Meet the owner": "मालिक की जानकारी",
-  "The checkout changed. Review the updated price and availability before continuing.": "बुकिंग बदल गई है। आगे बढ़ने से पहले नई कीमत और उपलब्धता देखें।"
+  "The checkout changed. Review the updated price and availability before continuing.": "बुकिंग बदल गई है। आगे बढ़ने से पहले नई कीमत और उपलब्धता देखें।",
+  "This item cannot be rented. List a reusable physical item that can be returned. Food, consumables, digital goods, services and restricted items are excluded.": "यह सामान किराए पर नहीं दिया जा सकता। ऐसी वस्तु जोड़ें जिसे दोबारा इस्तेमाल करके लौटाया जा सके। खाने की चीज़ें, इस्तेमाल में खत्म होने वाला सामान, डिजिटल सामान, सेवाएँ और प्रतिबंधित वस्तुएँ स्वीकार नहीं हैं।",
+  "We could not confirm this item is eligible for rental. Enter a specific reusable product and choose its category.": "इस सामान की पात्रता की पुष्टि नहीं हुई। दोबारा इस्तेमाल होने वाली किसी खास वस्तु का नाम लिखें और उसकी श्रेणी चुनें।",
+  "Product check is unavailable. You can enter eligible items manually.": "सामान की जाँच अभी उपलब्ध नहीं है। पात्र सामान की जानकारी खुद भर सकते हैं।",
+  "Product details added": "सामान की जानकारी भर दी गई है",
+  "Product details matched": "सामान की जानकारी का मिलान हुआ",
+  "Product match": "सामान का मिलान",
+  "Not approved for autofill": "जानकारी अपने आप नहीं भरी जा सकती",
+  "Checking whether this item can be rented…": "जाँच रहे हैं कि यह सामान किराए पर दिया जा सकता है या नहीं…",
+  "Ineligible products were removed from these results.": "किराए के लिए अपात्र सामान नतीजों से हटा दिया गया है।",
+  "Could not check rental eligibility. Please try again.": "किराए की पात्रता जाँची नहीं जा सकी। कृपया फिर कोशिश करें।"
 }

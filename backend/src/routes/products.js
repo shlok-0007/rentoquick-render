@@ -13,6 +13,12 @@ const { protect } = require('../middleware/auth');
 const { searchProducts } = require('../services/productSearchService');
 const { verifyProduct } = require('../services/grokVerifyService');
 const { enqueueVerification, isQueueAvailable } = require('../services/verificationQueue');
+const Listing = require('../models/Listing');
+const { blockedItem, rentalRejection } = require('../services/listingEligibility');
+
+function rejectItem(res, issue = rentalRejection()) {
+    return res.status(422).json({ success: false, ...issue, verification: null });
+}
 
 // ── Rate limiter for product search (generous but protective) ──
 const searchLimiter = require('express-rate-limit')({
@@ -26,7 +32,7 @@ router.get('/search', protect, searchLimiter, async (req, res) => {
     try {
         const { q } = req.query;
 
-        if (!q || q.trim().length < 2) {
+        if (typeof q !== 'string' || q.trim().length < 2 || q.length > 200) {
             return res.status(400).json({
                 success: false,
                 message: 'Query must be at least 2 characters.',
@@ -34,13 +40,17 @@ router.get('/search', protect, searchLimiter, async (req, res) => {
             });
         }
 
-        const results = await searchProducts(q.trim(), 8);
+        if (blockedItem({ title: q })) return rejectItem(res);
+
+        const matches = await searchProducts(q.trim(), 8);
+        const results = matches.filter(product => !blockedItem(product));
 
         res.json({
             success: true,
             query: q.trim(),
             results,
             count: results.length,
+            excludedCount: matches.length - results.length,
         });
     } catch (err) {
         console.error('[ProductsRoute] /search error:', err);
@@ -57,22 +67,30 @@ router.get('/search', protect, searchLimiter, async (req, res) => {
 // Use ?async=true or { mode: 'async' } to enqueue the verification.
 router.post('/verify', protect, async (req, res) => {
     try {
-        const { title, description, mode, listingId } = req.body;
+        const { title, description, mode, listingId, category } = req.body;
 
-        if (!title || title.trim().length < 2) {
+        if (typeof title !== 'string' || title.trim().length < 2 || title.length > 200 ||
+            (description !== undefined && typeof description !== 'string') ||
+            (category !== undefined && typeof category !== 'string')) {
             return res.status(400).json({
                 success: false,
                 message: 'Product title is required (min 2 characters).',
             });
         }
 
+        if (blockedItem({ title, category })) return rejectItem(res);
         const useAsync = mode === 'async' || req.query.async === 'true';
 
         // ── Async mode: enqueue and return immediately ──
         if (useAsync && isQueueAvailable() && listingId) {
-            const { enqueued, jobId, error } = await enqueueVerification({
-                title: title.trim(),
-                description: (description || '').trim(),
+            const listing = await Listing.findOne({ _id: listingId, owner: req.user._id, deletedAt: null })
+                .select('title description category').lean();
+            if (!listing) return res.status(404).json({ success: false, message: 'Listing not found.' });
+            if (blockedItem(listing)) return rejectItem(res);
+            const { enqueued, jobId } = await enqueueVerification({
+                title: listing.title,
+                description: listing.description,
+                category: listing.category,
                 listingId,
                 userId: req.user._id.toString(),
             });
@@ -95,6 +113,7 @@ router.post('/verify', protect, async (req, res) => {
         const verification = await verifyProduct({
             title: title.trim(),
             description: (description || '').trim(),
+            category,
         });
 
         if (!verification) {
@@ -104,6 +123,8 @@ router.post('/verify', protect, async (req, res) => {
                 verification: null,
             });
         }
+
+        if (verification.eligibilityIssue) return rejectItem(res, verification.eligibilityIssue);
 
         res.json({
             success: true,

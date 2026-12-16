@@ -9,6 +9,7 @@
  */
 
 const OpenAI = require('openai');
+const { assessProductMatch, blockedItem, rentalRejection, rentalCategoryNames } = require('./listingEligibility');
 
 // Built lazily: the OpenAI constructor throws when the key is missing, which
 // would crash the server at import time on any environment without GROQ_API_KEY.
@@ -29,6 +30,7 @@ Return ONLY a valid JSON object with these exact keys:
 {
   "isValid": boolean,
   "confidenceScore": number (0-100),
+  "rentalEligible": boolean,
   "standardizedCategory": string (e.g. "Electronics & Gadgets", "Cameras & Photography"),
   "suggestedThumbnail": string (a publicly accessible image URL if available, otherwise empty string),
   "suggestedDescription": string (a concise 1-2 sentence product description if valid),
@@ -38,7 +40,8 @@ Return ONLY a valid JSON object with these exact keys:
 Rules:
 - isValid should be true only if you are confident this is a real, identifiable consumer product.
 - confidenceScore reflects how certain you are about the product's existence.
-- standardizedCategory should match common marketplace categories.
+- rentalEligible must be true only for a reusable physical item that can be returned after temporary use. Set it to false for food and drinks, consumables, personal hygiene products, medicines, services, digital goods, restricted items and uncertain cases, even if isValid is true.
+- Use the exact standardizedCategory from this list for eligible goods: ${rentalCategoryNames.join(', ')}. Leave it empty if the item is ineligible.
 - If the product seems fabricated, vague, or non-existent, set isValid to false.
 - Return ONLY the JSON object, nothing else.`;
 
@@ -56,6 +59,7 @@ Rules:
  * } | null>}
  */
 async function verifyProduct(product) {
+    if (blockedItem(product)) return { eligibilityIssue: rentalRejection() };
     if (!process.env.GROQ_API_KEY) {
         console.warn('[GroqVerify] GROQ_API_KEY not set — skipping verification');
         return null;
@@ -84,11 +88,14 @@ async function verifyProduct(product) {
 
         const content = completion.choices[0].message.content;
         const result = JSON.parse(content);
+        const eligibilityIssue = assessProductMatch(product, result);
+        if (eligibilityIssue) return { eligibilityIssue };
 
         // Validate and normalise the result
         return {
-            isValid: Boolean(result.isValid),
-            confidenceScore: Number(result.confidenceScore) || 0,
+            isValid: result.isValid === true,
+            rentalEligible: true,
+            confidenceScore: Math.max(0, Math.min(100, Number(result.confidenceScore) || 0)),
             standardizedCategory: String(result.standardizedCategory || ''),
             suggestedThumbnail: String(result.suggestedThumbnail || ''),
             suggestedDescription: String(result.suggestedDescription || ''),

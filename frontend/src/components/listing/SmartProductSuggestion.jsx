@@ -17,20 +17,6 @@ import {
     Image as ImageIcon,
 } from 'lucide-react';
 
-/**
- * SmartProductSuggestion
- *
- * A Command + Popover based autocomplete that:
- *  1. Debounces user input (300ms) → calls backend proxy → SerpApi
- *  2. On product select → fires background Gemini verification
- *  3. If valid → auto-fills parent form (title, description, category, thumbnail)
- *  4. If invalid → warns the user
- *  5. Always shows "Manual Add" fallback
- *
- * Props:
- *  - onProductSelect({ title, description, category, thumbnail, verifiedProductId, isVerifiedByAI, verificationDetails })
- *  - currentTitle: string (to pre-seed or skip when already filled)
- */
 export default function SmartProductSuggestion({ onProductSelect, currentTitle }) {
     const { t } = useLanguage();
     const [open, setOpen] = useState(false);
@@ -41,6 +27,9 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
     const [verifiedIds, setVerifiedIds] = useState(new Set());
     const [verificationFailed, setVerificationFailed] = useState(new Set());
     const [apiError, setApiError] = useState(false);
+    const [eligibilityMessage, setEligibilityMessage] = useState('');
+    const [excludedCount, setExcludedCount] = useState(0);
+    const checking = useRef(false);
 
     // Debounce the query — API only fires 300ms after typing stops
     const debouncedQuery = useDebounce(query, 300);
@@ -50,12 +39,17 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
         if (!debouncedQuery || debouncedQuery.trim().length < 2) {
             setResults([]);
             setApiError(false);
+            setEligibilityMessage('');
+            setExcludedCount(0);
+            setLoading(false);
             return;
         }
 
         let cancelled = false;
         setLoading(true);
         setApiError(false);
+        setEligibilityMessage('');
+        setExcludedCount(0);
 
         (async () => {
             try {
@@ -63,10 +57,14 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                 if (cancelled) return;
                 const data = res.data;
                 setResults(data.results || []);
+                setExcludedCount(data.excludedCount || 0);
             } catch (err) {
                 if (cancelled) return;
-                console.error('[SmartSuggestion] Search error:', err);
-                setApiError(true);
+                if (err.response?.data?.code === 'ITEM_NOT_RENTABLE') {
+                    setEligibilityMessage(err.response.data.message);
+                } else {
+                    setApiError(true);
+                }
                 setResults([]);
             } finally {
                 if (!cancelled) setLoading(false);
@@ -84,65 +82,47 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
         // Debouncing is handled by useDebounce hook + useEffect above
     };
 
-    // ── Background Gemini verification after selection ──────────────
     const handleSelect = async (product) => {
-        setOpen(false);
+        if (checking.current) return;
+        checking.current = true;
         setVerifying(product.id);
+        setEligibilityMessage('');
 
-        // Immediately populate with search data so user sees instant feedback
-        onProductSelect({
-            title: product.title,
-            description: product.description || '',
-            category: '',
-            thumbnail: product.thumbnail || '',
-            verifiedProductId: product.id,
-            isVerifiedByAI: false, // pending
-            verificationDetails: null,
-        });
-
-        // Background verification
         try {
-            const res = await productsAPI.verify({
+            const { data } = await productsAPI.verify({
                 title: product.title,
                 description: product.description || '',
             });
-            const { verification } = res.data;
-
-            if (verification) {
-                setVerifiedIds((prev) => new Set([...prev, product.id]));
-
-                if (!verification.isValid) {
-                    setVerificationFailed((prev) => new Set([...prev, product.id]));
-                    toast.error(
-                        `AI could not verify "${product.title}". Please double-check the product details.`,
-                        { duration: 5000, icon: <AlertTriangle className="w-4 h-4 text-amber-500" /> }
-                    );
-                } else {
-                    toast.success(
-                        `Product verified! (Confidence: ${verification.confidenceScore}%)`,
-                        { duration: 3000, icon: <ShieldCheck className="w-4 h-4 text-green-500" /> }
-                    );
-                }
-
-                // Auto-fill with verified data
-                onProductSelect({
-                    title: product.title,
-                    description: verification.suggestedDescription || product.description || '',
-                    category: verification.standardizedCategory || '',
-                    thumbnail: verification.suggestedThumbnail || product.thumbnail || '',
-                    verifiedProductId: product.id,
-                    isVerifiedByAI: verification.isValid,
-                    verificationDetails: verification,
-                });
+            const { verification } = data;
+            if (verification?.rentalEligible !== true || verification.isValid !== true) {
+                setVerificationFailed(previous => new Set([...previous, product.id]));
+                setEligibilityMessage('We could not confirm this item is eligible for rental. Enter a specific reusable product and choose its category.');
+                return;
             }
-        } catch (err) {
-            console.error('[SmartSuggestion] Verification error:', err);
-            toast('AI verification unavailable — your listing was saved without verification.', {
-                icon: <AlertTriangle className="w-4 h-4 text-amber-500" />,
-                duration: 4000,
+
+            setVerifiedIds(previous => new Set([...previous, product.id]));
+            setVerificationFailed(previous => {
+                const next = new Set(previous);
+                next.delete(product.id);
+                return next;
             });
+            onProductSelect({
+                title: product.title,
+                description: verification.suggestedDescription || product.description || '',
+                category: verification.standardizedCategory,
+                thumbnail: verification.suggestedThumbnail || product.thumbnail || '',
+                isVerifiedByAI: true,
+                verificationDetails: verification,
+            });
+            setOpen(false);
+            toast.success(t('Product details added'));
+        } catch (error) {
+            const result = error.response?.data;
+            setVerificationFailed(previous => new Set([...previous, product.id]));
+            setEligibilityMessage(result?.message || 'Product check is unavailable. You can enter eligible items manually.');
         } finally {
             setVerifying(null);
+            checking.current = false;
         }
     };
 
@@ -173,6 +153,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
             <CommandItem
                 key={product.id}
                 value={product.title}
+                disabled={Boolean(verifying)}
                 onSelect={() => handleSelect(product)}
                 className="flex items-start gap-3 px-3 py-2.5"
             >
@@ -205,13 +186,13 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                         {isVerified && !isFailed && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 text-[10px] font-bold flex-shrink-0">
                                 <ShieldCheck className="w-2.5 h-2.5" />
-                                Verified by AI
+                                {t("Product match")}
                             </span>
                         )}
                         {isFailed && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold flex-shrink-0">
                                 <AlertTriangle className="w-2.5 h-2.5" />
-                                Unverified
+                                {t("Not approved for autofill")}
                             </span>
                         )}
                     </div>
@@ -300,9 +281,12 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                             placeholder={t("Type a product name... (e.g. Sony A7III, MacBook Pro M3)")}
                             value={query}
                             onValueChange={handleInputChange}
+                            disabled={Boolean(verifying)}
                         />
 
                         <CommandList>
+                            {eligibilityMessage && <p role="alert" className="px-4 py-3 text-sm text-surface-900">{t(eligibilityMessage)}</p>}
+                            {excludedCount > 0 && <p role="status" className="px-4 py-2 text-sm text-surface-700">{t("Ineligible products were removed from these results.")}</p>}
                             {/* Loading state */}
                             {loading && (
                                 <div className="flex items-center justify-center gap-2 py-8 text-sm text-surface-700">
@@ -319,7 +303,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                                     </p>
                                     <button
                                         type="button"
-                                        onClick={handleManualAdd}
+                                        disabled={Boolean(verifying)} onClick={handleManualAdd}
                                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl btn-primary text-sm relative z-10"
                                     >
                                         <Pencil className="w-4 h-4 relative z-10" />
@@ -344,7 +328,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                             )}
 
                             {/* No results found */}
-                            {!loading && !apiError && query.trim().length >= 2 && results.length === 0 && (
+                            {!loading && !apiError && !eligibilityMessage && query.trim().length >= 2 && results.length === 0 && (
                                 <CommandEmpty>
                                     <div className="py-4 px-2 text-center">
                                         <PackageX className="w-8 h-8 text-surface-700/40 mx-auto mb-2" />
@@ -398,7 +382,7 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                 <div className="flex items-center gap-2 px-3 py-2 rounded-xl glass border border-primary-500/20 bg-primary-500/5 animate-pulse">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-500" />
                     <span className="text-xs font-medium text-surface-800">
-                        {t("Verifying product with AI...")}
+                        {t("Checking whether this item can be rented…")}
                     </span>
                 </div>
             )}

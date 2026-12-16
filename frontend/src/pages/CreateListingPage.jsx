@@ -22,6 +22,8 @@ export default function CreateListingPage() {
     const [rentalPolicyAccepted, setRentalPolicyAccepted] = useState(false);
     const [step, setStep] = useState(0);
     const [loading, setLoading] = useState(false);
+    const eligibilityRequest = useRef(null);
+    useEffect(() => () => eligibilityRequest.current?.abort(), []);
     const [tagInput, setTagInput] = useState('');
     const [errors, setErrors] = useState({});
 
@@ -61,7 +63,14 @@ export default function CreateListingPage() {
         images: [],
     });
 
-    const update = (key, value) => setForm(f => ({ ...f, [key]: value }));
+    const update = (key, value) => {
+        if (key === 'title' || key === 'category') {
+            eligibilityRequest.current?.abort();
+            setAiVerified(false);
+            setVerificationDetails(null);
+        }
+        setForm(previous => ({ ...previous, [key]: value }));
+    };
     const updateNested = (parent, key, value) => setForm(f => ({ ...f, [parent]: { ...f[parent], [key]: value } }));
 
     // Get filtered cities based on selected state
@@ -141,9 +150,12 @@ export default function CreateListingPage() {
             const resp = err.response?.data;
             const code = resp?.code;
             const retryAfter = resp?.retryAfter;
-            const msg = resp?.message || err.message || 'AI suggestion failed. Please try again.';
+            const msg = t(resp?.message || err.message || 'AI suggestion failed. Please try again.');
 
             // Show context-aware toast based on structured error code
+            if (code === 'ITEM_NOT_RENTABLE' || code === 'RENTAL_ELIGIBILITY_UNCONFIRMED') {
+                setErrors(previous => ({ ...previous, title: msg }));
+            }
             if (code === 'RATE_LIMITED' || code === 'DEDUP_BLOCKED' || code === 'CIRCUIT_OPEN') {
                 toast.error(msg, {
                     id: aiToast,
@@ -164,10 +176,11 @@ export default function CreateListingPage() {
         } finally {
             setAiLoading(false);
         }
-    }, [form.title, saveAiSuggestion]);
+    }, [form.title, saveAiSuggestion, t]);
 
     // ── Smart Product Suggestion handler ──────────────────────────────
     const handleProductSelect = (product) => {
+        eligibilityRequest.current?.abort();
         if (product.manualEntry) {
             // Manual entry — just focus the title field
             setAiVerified(false);
@@ -333,9 +346,6 @@ export default function CreateListingPage() {
                 },
                 images: form.images,
                 // ── AI verification fields ──
-                verifiedProductId: verificationDetails ? (verificationDetails.suggestedThumbnail || form.title) : undefined,
-                isVerifiedByAI: aiVerified,
-                verificationDetails: verificationDetails || undefined,
             };
             const res = await listingsAPI.create(payload);
             toast.success(t('Listing published successfully!'));
@@ -358,9 +368,28 @@ export default function CreateListingPage() {
         }
     };
 
-    const handleNext = () => {
-        if (validateStep(step, true)) {
-            setStep(s => s + 1);
+    const handleNext = async () => {
+        if (loading || eligibilityRequest.current || !validateStep(step, true)) return;
+        if (step !== 0) {
+            setStep(current => current + 1);
+            return;
+        }
+
+        const request = new AbortController();
+        eligibilityRequest.current = request;
+        setLoading(true);
+        try {
+            await listingsAPI.checkEligibility({ title: form.title, category: form.category }, request.signal);
+            if (!request.signal.aborted) setStep(1);
+        } catch (error) {
+            if (request.signal.aborted) return;
+            const result = error.response?.data;
+            const message = t(result?.message || 'Could not check rental eligibility. Please try again.');
+            if (result?.code === 'ITEM_NOT_RENTABLE') setErrors(previous => ({ ...previous, title: message }));
+            toast.error(message);
+        } finally {
+            eligibilityRequest.current = null;
+            setLoading(false);
         }
     };
 
@@ -449,7 +478,7 @@ export default function CreateListingPage() {
                                     <div className="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl bg-green-50 border border-green-200">
                                         <ShieldCheck className="w-4 h-4 text-green-600 flex-shrink-0" />
                                         <span className="text-xs font-bold text-green-700">
-                                            Verified by AI — {verificationDetails.confidenceScore}% confidence
+                                            {t("Product details matched")}
                                         </span>
                                     </div>
                                 )}
@@ -874,8 +903,8 @@ export default function CreateListingPage() {
                                 {aiVerified && verificationDetails && (
                                     <p className="text-sm text-surface-800 font-medium flex items-center gap-1.5">
                                         <ShieldCheck className="w-3.5 h-3.5 text-green-500" />
-                                        <span className="text-surface-700 font-bold">AI Verified:</span>
-                                        <span className="text-green-700 font-bold">{verificationDetails.confidenceScore}% confidence</span>
+                                        <span className="text-surface-700 font-bold">{t("Product match")}</span>
+                                        <span className="text-green-700 font-bold">{t("Product details matched")}</span>
                                     </p>
                                 )}
                                 {aiGenerated && aiSuggestion && (
@@ -912,7 +941,7 @@ export default function CreateListingPage() {
                                 disabled={loading}
                                 className="px-6 py-2.5 rounded-xl btn-primary text-sm font-semibold relative z-10 disabled:opacity-40"
                             >
-                                <span className="relative z-10">{t("Next →")}</span>
+                                <span className="relative z-10">{loading && step === 0 ? t('Checking…') : t("Next →")}</span>
                             </button>
                         ) : (
                             <button

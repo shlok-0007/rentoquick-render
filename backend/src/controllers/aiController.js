@@ -12,7 +12,7 @@ setInterval(() => {
       userDedup.delete(key);
     }
   }
-}, 60 * 1000);
+}, 60 * 1000).unref();
 
 /**
  * POST /api/ai/suggest
@@ -93,6 +93,10 @@ exports.suggest = async (req, res) => {
         message: message || 'AI suggestion service is currently unavailable.',
         code: 'UNAVAILABLE',
       });
+    }
+
+    if (code === 'ITEM_NOT_RENTABLE' || code === 'RENTAL_ELIGIBILITY_UNCONFIRMED') {
+      return res.status(422).json({ success: false, code, message });
     }
 
     // ── Generic error ──

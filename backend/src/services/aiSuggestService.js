@@ -22,6 +22,7 @@ const mongoose = require('mongoose');
 const OpenAI = require('openai');
 const ProductCache = require('../models/ProductCache');
 const { initRedis, redisGet, redisSet, isRedisAvailable } = require('./redisCache');
+const { assessProductMatch, blockedItem, rentalRejection, rentalCategoryNames } = require('./listingEligibility');
 const { createCircuitBreaker } = require('./circuitBreaker');
 
 // ── Groq client via OpenAI SDK (lazy — the constructor throws without a key) ──
@@ -78,64 +79,14 @@ const groqBreaker = createCircuitBreaker(callGroqRaw, {
 });
 
 // ── Strict category enum — must stay in sync with Listing.js model ──
-const VALID_CATEGORIES = [
-  'Electronics & Gadgets',
-  'Laptops & Computers',
-  'Mobile Phones & Tablets',
-  'Cameras & Photography',
-  'Audio & Music Systems',
-  'Gaming Consoles & Accessories',
-  'Vehicles - Cars',
-  'Vehicles - Bikes & Scooters',
-  'Vehicles - Cycles',
-  'Furniture - Sofas & Seating',
-  'Furniture - Beds & Mattresses',
-  'Furniture - Tables & Desks',
-  'Furniture - Storage & Shelves',
-  'Kitchen Appliances',
-  'Home Appliances',
-  'Tools & Equipment',
-  'Power Tools',
-  'Sports & Fitness Equipment',
-  'Outdoor & Camping Gear',
-  'Party & Event Supplies',
-  'Musical Instruments',
-  'Books & Textbooks',
-  'Clothing & Fashion - Men',
-  'Clothing & Fashion - Women',
-  'Clothing & Fashion - Kids',
-  'Jewelry & Accessories',
-  'Bags & Luggage',
-  'Footwear',
-  'Toys & Games',
-  'Baby & Kids Equipment',
-  'Wedding & Ceremony Items',
-  'Travel & Camping Gear',
-  'DJ & Sound Equipment',
-  'Projectors & Screens',
-  'Drones & Accessories',
-  'Medical & Health Equipment',
-  'Garden & Outdoor Tools',
-  'Art & Craft Supplies',
-  'Office & Stationery',
-  'Beauty & Grooming Equipment',
-  'Pet Supplies & Accessories',
-  'Fishing & Boating Gear',
-  'Winter & Snow Gear',
-  'Renovation & Construction Tools',
-  'Cleaning Equipment',
-  'Tailoring & Sewing Machines',
-  'Printing & Scanning Equipment',
-  'Networking & IT Equipment',
-  'Film & Photography Lighting',
-  'Other',
-];
+const VALID_CATEGORIES = rentalCategoryNames;
 
 const SYSTEM_PROMPT = `You are an AI listing assistant for RentoQuick, an Indian peer-to-peer rental marketplace.
 Given a product title, suggest listing fields for renting out this item in India.
 
 You MUST return ONLY a valid JSON object (no markdown, no backticks) with these exact keys:
 {
+  "rentalEligible": boolean (true only for a reusable physical item the renter can return),
   "category": string (must be one of the exact category names from the provided list),
   "description": string (a compelling 3-5 sentence rental listing description highlighting the item's value, condition tips, and why someone would rent it),
   "suggestedPrice": number (suggested rental price per day in INR ₹, realistic for the Indian market — e.g. a DSLR camera might be ₹800-1500/day, a gaming console ₹300-500/day, a power drill ₹100-200/day),
@@ -146,7 +97,8 @@ Available categories (you MUST pick one EXACT match — do NOT invent or slightl
 ${VALID_CATEGORIES.map(c => `"${c}"`).join(', ')}
 
 Rules:
-- category MUST be an exact match from the list above. If unsure, use "Other".
+- Set rentalEligible to false for food, beverages, consumables, services, digital goods, restricted products or uncertain items. Leave category empty in those cases.
+- For rentalEligible true, category MUST be an exact match from the list above.
 - suggestedPrice should be realistic for renting in India. Consider the item's original value, age, and demand.
 - description should be written for a rental listing, not a sale listing. Focus on what the renter gets, ideal use-cases, and any notable condition details.
 - tags should help with searchability — include brand, product type, and use-case keywords.
@@ -156,51 +108,10 @@ Rules:
  * Normalise a title for cache-key purposes.
  */
 function normaliseKey(title) {
-  return title.trim().toLowerCase();
+  return 'rental-eligibility-v2:' + title.trim().toLowerCase();
 }
 
-/**
- * Fuzzy-match an AI-returned category string against the valid enum.
- * Tries exact match first, then case-insensitive, then substring/includes.
- * @param {string} aiCategory
- * @returns {string|null} The matched valid category name, or null.
- */
-function matchCategory(aiCategory) {
-  if (!aiCategory || typeof aiCategory !== 'string') return null;
 
-  const trimmed = aiCategory.trim();
-
-  // 1. Exact match
-  if (VALID_CATEGORIES.includes(trimmed)) return trimmed;
-
-  // 2. Case-insensitive exact match
-  const lower = trimmed.toLowerCase();
-  const exactMatch = VALID_CATEGORIES.find(c => c.toLowerCase() === lower);
-  if (exactMatch) return exactMatch;
-
-  // 3. AI category is a substring of a valid category, or vice-versa
-  const substringMatch = VALID_CATEGORIES.find(
-    c => c.toLowerCase().includes(lower) || lower.includes(c.toLowerCase())
-  );
-  if (substringMatch) return substringMatch;
-
-  // 4. Token-based matching: check if key words overlap
-  const aiTokens = lower.split(/[\s&\-_/]+/).filter(Boolean);
-  let bestMatch = null;
-  let bestScore = 0;
-
-  for (const cat of VALID_CATEGORIES) {
-    const catTokens = cat.toLowerCase().split(/[\s&\-_/]+/).filter(Boolean);
-    const common = aiTokens.filter(t => catTokens.includes(t));
-    const score = common.length / Math.max(aiTokens.length, catTokens.length);
-    if (score > bestScore && score >= 0.4) {
-      bestScore = score;
-      bestMatch = cat;
-    }
-  }
-
-  return bestMatch; // may still be null
-}
 
 /**
  * Sleep helper.
@@ -249,13 +160,17 @@ async function callGroqRaw(productTitle) {
 
     // ── Strict category mapping ──
     const originalCategory = String(result.category || '');
-    const matchedCategory = matchCategory(originalCategory);
+    const issue = assessProductMatch({ title: productTitle }, {
+      rentalEligible: result.rentalEligible,
+      standardizedCategory: originalCategory,
+    });
+    if (issue) return { ok: false, code: issue.code, error: issue.message };
 
     // ── Validate and normalise ──
     return {
       ok: true,
       data: {
-        category: matchedCategory || 'Other',
+        category: originalCategory,
         description: String(result.description || '').slice(0, 2000),
         suggestedPrice: Math.max(1, Math.round(Number(result.suggestedPrice) || 0)),
         tags: Array.isArray(result.tags)
@@ -264,7 +179,7 @@ async function callGroqRaw(productTitle) {
               .filter(t => t.length > 0 && t.length <= 30)
               .slice(0, 10)
           : [],
-        categoryMatched: matchedCategory !== null,
+        categoryMatched: true,
         originalCategory,
       },
     };
@@ -332,7 +247,7 @@ async function callGroqWithRetry(productTitle) {
       }
 
       // Non-retryable error
-      return { ok: false, code: 'ERROR', error: result.error };
+      return { ok: false, code: result.code || 'ERROR', error: result.error };
     } catch (err) {
       // ── Circuit breaker is OPEN ──
       if (err.code === 'CIRCUIT_OPEN') {
@@ -392,6 +307,9 @@ function init() {
  * }>}
  */
 async function suggestListing(productTitle) {
+  if (typeof productTitle === 'string' && blockedItem({ title: productTitle })) {
+    return { result: null, ...rentalRejection() };
+  }
   if (!process.env.GROQ_API_KEY) {
     console.warn('[AiSuggest] GROQ_API_KEY not set');
     return { result: null, code: 'UNAVAILABLE', message: 'AI service is not configured. Please contact support.' };
@@ -464,7 +382,7 @@ async function suggestListing(productTitle) {
     }
     return {
       result: null,
-      code: 'ERROR',
+      code: groqResult.code || 'ERROR',
       message: groqResult.error || 'An error occurred while generating suggestions.',
     };
   }
@@ -508,4 +426,4 @@ function getCircuitStats() {
   return groqBreaker.getStats();
 }
 
-module.exports = { suggestListing, matchCategory, VALID_CATEGORIES, init, getCircuitStats };
+module.exports = { suggestListing, VALID_CATEGORIES, init, getCircuitStats };

@@ -58,6 +58,7 @@ export const listingsAPI = {
     getMy: () => api.get('/listings/my'),
     getOne: (id) => api.get(`/listings/${id}`),
     create: (data) => api.post('/listings', data),
+    checkEligibility: (data, signal) => api.post('/listings/eligibility', data, { signal }),
     update: (id, data) => api.put(`/listings/${id}`, data),
     delete: (id) => api.delete(`/listings/${id}`),
     getAvailability: (id, params) => api.get(`/listings/${id}/availability`, { params }),

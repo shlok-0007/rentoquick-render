@@ -264,6 +264,9 @@ exports.createListing = async (req, res, next) => {
     try {
         const item = { ...req.body };
         delete item.rentalPolicyAccepted;
+        delete item.isVerifiedByAI;
+        delete item.verificationDetails;
+        delete item.verifiedProductId;
         const issue = checkListingEligibility(item);
         if (issue) return res.status(400).json({ success: false, ...issue });
         const listingData = { ...item, owner: req.user._id };
