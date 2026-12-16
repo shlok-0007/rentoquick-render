@@ -53,8 +53,8 @@ function initVerificationQueue(io) {
 
             const verification = await verifyProduct({ title, description, category });
 
-            if (!verification) {
-                throw new Error('Verification returned null');
+            if (!verification || verification.providerIssue) {
+                throw new Error('Product verification could not finish.');
             }
 
             if (verification.eligibilityIssue) return verification;

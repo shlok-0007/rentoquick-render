@@ -1,7 +1,7 @@
 /**
  * AI Auto-Fill Suggestion Service  (v4 — Redis + Circuit Breaker + Groq)
  *
- * Calls the Groq API (llama-3.1-8b-instant by default) through the openai SDK
+ * Calls the Groq API (GPT-OSS 20B by default) through the openai SDK
  * to generate listing field suggestions (category, description, suggestedPrice, tags)
  * from a product title.
  *
@@ -19,25 +19,12 @@
  */
 
 const mongoose = require('mongoose');
-const OpenAI = require('openai');
+const { requestListingJson } = require('./groqListingClient');
 const ProductCache = require('../models/ProductCache');
 const { initRedis, redisGet, redisSet, isRedisAvailable } = require('./redisCache');
 const { assessProductMatch, blockedItem, rentalRejection, rentalCategoryNames } = require('./listingEligibility');
 const { createCircuitBreaker } = require('./circuitBreaker');
 
-// ── Groq client via OpenAI SDK (lazy — the constructor throws without a key) ──
-let groqClient = null;
-function getGroq() {
-  if (!groqClient) {
-    groqClient = new OpenAI({
-      apiKey: process.env.GROQ_API_KEY,
-      baseURL: 'https://api.groq.com/openai/v1',
-    });
-  }
-  return groqClient;
-}
-
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
 
 // ── In-memory LRU cache (L1 — avoids hitting Redis/Mongo on every request) ──
 const MEMORY_CACHE_MAX = 200;
@@ -108,7 +95,7 @@ Rules:
  * Normalise a title for cache-key purposes.
  */
 function normaliseKey(title) {
-  return 'rental-eligibility-v2:' + title.trim().toLowerCase();
+  return 'rental-eligibility-v3:' + title.trim().toLowerCase();
 }
 
 
@@ -130,16 +117,14 @@ function sleep(ms) {
  */
 async function callGroqRaw(productTitle) {
   try {
-    const response = await getGroq().chat.completions.create({
-      model: GROQ_MODEL,
+    const response = await requestListingJson({
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: `Product Title: "${productTitle}"` },
       ],
       temperature: 0.2,
-      max_tokens: 1024,
-      response_format: { type: 'json_object' }
-    },{timeout: 20000
+      maxTokens: 1600,
+      timeout: 6000,
     });
 
     // ── Parse the structured JSON response ──
@@ -166,13 +151,13 @@ async function callGroqRaw(productTitle) {
     });
     if (issue) return { ok: false, code: issue.code, error: issue.message };
 
-    // ── Validate and normalise ──
+    const dailyRate = Math.round(Number(result.suggestedPrice));
     return {
       ok: true,
       data: {
         category: originalCategory,
         description: String(result.description || '').slice(0, 2000),
-        suggestedPrice: Math.max(1, Math.round(Number(result.suggestedPrice) || 0)),
+        suggestedPrice: Number.isSafeInteger(dailyRate) && dailyRate > 0 ? dailyRate : null,
         tags: Array.isArray(result.tags)
           ? result.tags
               .map(t => String(t).trim().toLowerCase())
@@ -192,26 +177,13 @@ async function callGroqRaw(productTitle) {
       return { ok: false, status: 429, retryAfter };
     }
 
-    // ── Handle timeout / abort ──
-    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
-      console.error('[AiSuggest] Groq request timed out');
-      return { ok: false, error: 'AI request timed out' };
-    }
-
-    // ── Handle other SDK errors (network, auth, server, etc.) ──
-    const statusCode = err.status || err.code;
-    console.error(`[AiSuggest] Groq error (${statusCode || 'unknown'}):`, err.message);
-    return {
-      ok: false,
-      status: statusCode,
-      error: `AI API error: ${statusCode || err.message}`,
-    };
+    throw err;
   }
 }
 
 /**
  * Call Groq with circuit breaker + exponential backoff retry on 429.
- * Backoff delays: 2s → 4s → 8s (3 retries total after initial attempt).
+ * Retry once for a short provider throttle. Return longer waits to the caller.
  *
  * @param {string} productTitle
  * @returns {Promise<{ ok: boolean, data?: object, code: string, retryAfter?: number }>}
@@ -219,7 +191,7 @@ async function callGroqRaw(productTitle) {
  */
 async function callGroqWithRetry(productTitle) {
   const BASE_DELAY_MS = 2000;
-  const MAX_RETRIES = 3;
+  const MAX_RETRIES = 1;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
@@ -231,7 +203,8 @@ async function callGroqWithRetry(productTitle) {
 
       // If it's a 429 and we have retries left, back off
       if (result.status === 429 && attempt < MAX_RETRIES) {
-        const delay = result.retryAfter || (BASE_DELAY_MS * Math.pow(2, attempt));
+        const delay = result.retryAfter || BASE_DELAY_MS;
+        if (delay > 3000) return { ok: false, code: 'RATE_LIMITED', retryAfter: Math.ceil(delay / 1000) };
         console.warn(`[AiSuggest] 429 on attempt ${attempt + 1}/${MAX_RETRIES + 1} — backing off ${delay}ms`);
         await sleep(delay);
         continue;
@@ -242,7 +215,7 @@ async function callGroqWithRetry(productTitle) {
         return {
           ok: false,
           code: 'RATE_LIMITED',
-          retryAfter: 30,
+          retryAfter: Math.ceil((result.retryAfter || 30000) / 1000),
         };
       }
 
@@ -268,9 +241,8 @@ async function callGroqWithRetry(productTitle) {
         };
       }
 
-      // Unexpected error from the breaker
-      console.error('[AiSuggest] Unexpected breaker error:', err.message);
-      return { ok: false, code: 'ERROR', error: err.message };
+      console.warn('[AiSuggest] Provider request failed', { status: err.status, code: err.code, type: err.name });
+      return { ok: false, code: 'UNAVAILABLE', error: 'AI suggestions could not finish. Try again or enter the item details manually.' };
     }
   }
 
@@ -310,7 +282,7 @@ async function suggestListing(productTitle) {
   if (typeof productTitle === 'string' && blockedItem({ title: productTitle })) {
     return { result: null, ...rentalRejection() };
   }
-  if (!process.env.GROQ_API_KEY) {
+  if (!process.env.GROQ_API_KEY?.trim()) {
     console.warn('[AiSuggest] GROQ_API_KEY not set');
     return { result: null, code: 'UNAVAILABLE', message: 'AI service is not configured. Please contact support.' };
   }

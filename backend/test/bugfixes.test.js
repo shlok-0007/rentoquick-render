@@ -15,7 +15,7 @@ const Notification = require('../src/models/Notification');
 const PushSubscription = require('../src/models/PushSubscription');
 const Dispute = require('../src/models/Dispute');
 const { generateToken } = require('../src/utils/helpers');
-const { createListing } = require('../src/controllers/listingController');
+const { createListing, updateListing } = require('../src/controllers/listingController');
 const { suspendUser } = require('../src/controllers/adminController');
 
 const userId = '6b0d2ae06e73949e0b38c50a';
@@ -166,6 +166,50 @@ test('AI response with 99% confidence and an ineligible item produces no verific
     assert.equal(suggestion.code, 'ITEM_NOT_RENTABLE');
     assert.equal(suggestion.result, null);
     assert.equal(cacheWrite.mock.callCount(), 0);
+});
+
+test('retired Groq model settings migrate and missing custom models retry with the supported model', async t => {
+    const OpenAI = require('openai');
+    const { getListingModel, requestListingJson } = require('../src/services/groqListingClient');
+    const previous = { GROQ_API_KEY: process.env.GROQ_API_KEY, GROQ_MODEL: process.env.GROQ_MODEL };
+    t.after(() => {
+        for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    process.env.GROQ_API_KEY = 'test-key';
+    process.env.GROQ_MODEL = 'llama-3.1-8b-instant';
+    assert.equal(getListingModel(), 'openai/gpt-oss-20b');
+    process.env.GROQ_MODEL = 'unavailable-custom-model';
+    const models = [];
+    t.mock.method(OpenAI.Chat.Completions.prototype, 'create', async request => {
+        models.push(request.model);
+        if (request.model === 'unavailable-custom-model') {
+            throw Object.assign(new Error('Model not found'), { status: 404, code: 'model_not_found' });
+        }
+        assert.equal(request.reasoning_effort, 'low');
+        assert.equal(request.max_completion_tokens, 1200);
+        return { choices: [] };
+    });
+    await requestListingJson({ messages: [], maxTokens: 1200, timeout: 6000 });
+    assert.deepEqual(models, ['unavailable-custom-model', 'openai/gpt-oss-20b']);
+});
+
+test('editing rental duration preserves pause and blocked dates and rejects inconsistent ranges', async t => {
+    const listing = { owner: userId, title: 'Camera kit', category: 'Cameras & Photography',
+        availability: { isAvailable: false, minRentalDays: 2, maxRentalDays: 30, unavailableDates: [new Date()] } };
+    t.mock.method(Listing, 'findOne', async () => listing);
+    const write = t.mock.method(Listing, 'findOneAndUpdate', async (_query, updates) => {
+        assert.deepEqual(updates, { 'availability.maxRentalDays': 20 });
+        return listing;
+    });
+    const res = { status(code) { this.code = code; return this; }, json() {} };
+    const req = { user: { _id: userId }, params: { id: userId } };
+    await updateListing({ ...req, body: { availability: { maxRentalDays: 20 } } }, res, assert.fail);
+    await updateListing({ ...req, body: { availability: { maxRentalDays: 1 } } }, res, assert.fail);
+    assert.equal(res.code, 400);
+    assert.equal(write.mock.callCount(), 1);
 });
 
 test('push subscribe route rejects a subscription without an endpoint', async t => {

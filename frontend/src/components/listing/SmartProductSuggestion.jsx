@@ -29,7 +29,9 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
     const [apiError, setApiError] = useState(false);
     const [eligibilityMessage, setEligibilityMessage] = useState('');
     const [excludedCount, setExcludedCount] = useState(0);
-    const checking = useRef(false);
+    const checkRequest = useRef(null);
+    const [retryProduct, setRetryProduct] = useState(null);
+    useEffect(() => () => checkRequest.current?.abort(), [currentTitle]);
 
     // Debounce the query — API only fires 300ms after typing stops
     const debouncedQuery = useDebounce(query, 300);
@@ -79,12 +81,16 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
     // ── Handle input change ─────────────────────────────────────────
     const handleInputChange = (value) => {
         setQuery(value);
+        setRetryProduct(null);
+        setEligibilityMessage('');
         // Debouncing is handled by useDebounce hook + useEffect above
     };
 
     const handleSelect = async (product) => {
-        if (checking.current) return;
-        checking.current = true;
+        if (checkRequest.current) return;
+        const request = new AbortController();
+        checkRequest.current = request;
+        setRetryProduct(null);
         setVerifying(product.id);
         setEligibilityMessage('');
 
@@ -92,7 +98,8 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
             const { data } = await productsAPI.verify({
                 title: product.title,
                 description: product.description || '',
-            });
+            }, request.signal);
+            if (request.signal.aborted) return;
             const { verification } = data;
             if (verification?.rentalEligible !== true || verification.isValid !== true) {
                 setVerificationFailed(previous => new Set([...previous, product.id]));
@@ -110,19 +117,23 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                 title: product.title,
                 description: verification.suggestedDescription || product.description || '',
                 category: verification.standardizedCategory,
-                thumbnail: verification.suggestedThumbnail || product.thumbnail || '',
+                thumbnail: product.thumbnail || '',
                 isVerifiedByAI: true,
                 verificationDetails: verification,
             });
             setOpen(false);
             toast.success(t('Product details added'));
         } catch (error) {
+            if (request.signal.aborted) return;
             const result = error.response?.data;
             setVerificationFailed(previous => new Set([...previous, product.id]));
             setEligibilityMessage(result?.message || 'Product check is unavailable. You can enter eligible items manually.');
+            if (result?.code !== 'ITEM_NOT_RENTABLE' && result?.code !== 'RENTAL_ELIGIBILITY_UNCONFIRMED') {
+                setRetryProduct(product);
+            }
         } finally {
             setVerifying(null);
-            checking.current = false;
+            checkRequest.current = null;
         }
     };
 
@@ -229,7 +240,11 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                 open={open}
                 onOpenChange={(isOpen) => {
                     setOpen(isOpen);
-                    if (!isOpen) setQuery('');
+                    if (!isOpen) {
+                        checkRequest.current?.abort();
+                        setQuery('');
+                        setRetryProduct(null);
+                    }
                 }}
             >
                 <PopoverTrigger asChild>
@@ -285,7 +300,13 @@ export default function SmartProductSuggestion({ onProductSelect, currentTitle }
                         />
 
                         <CommandList>
-                            {eligibilityMessage && <p role="alert" className="px-4 py-3 text-sm text-surface-900">{t(eligibilityMessage)}</p>}
+                            {eligibilityMessage && <div className="px-4 py-3">
+                                <p role="alert" className="text-sm text-surface-900">{t(eligibilityMessage)}</p>
+                                {retryProduct && <div className="mt-2 flex flex-wrap gap-2">
+                                    <button type="button" className="btn-primary" onClick={() => handleSelect(retryProduct)}>{t('Retry verification')}</button>
+                                    <button type="button" className="btn-ghost px-3" onClick={handleManualAdd}>{t('Add Manually')}</button>
+                                </div>}
+                            </div>}
                             {excludedCount > 0 && <p role="status" className="px-4 py-2 text-sm text-surface-700">{t("Ineligible products were removed from these results.")}</p>}
                             {/* Loading state */}
                             {loading && (

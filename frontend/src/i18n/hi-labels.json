@@ -470,5 +470,12 @@
   "Not approved for autofill": "जानकारी अपने आप नहीं भरी जा सकती",
   "Checking whether this item can be rented…": "जाँच रहे हैं कि यह सामान किराए पर दिया जा सकता है या नहीं…",
   "Ineligible products were removed from these results.": "किराए के लिए अपात्र सामान नतीजों से हटा दिया गया है।",
-  "Could not check rental eligibility. Please try again.": "किराए की पात्रता जाँची नहीं जा सकी। कृपया फिर कोशिश करें।"
+  "Could not check rental eligibility. Please try again.": "किराए की पात्रता जाँची नहीं जा सकी। कृपया फिर कोशिश करें।",
+  "Product verification could not finish. Try again or enter the item details manually.": "सामान की जाँच पूरी नहीं हुई। फिर कोशिश करें या जानकारी खुद भरें।",
+  "Product verification is busy. Try again shortly.": "अभी सामान की जाँच में देर हो रही है। थोड़ी देर में फिर कोशिश करें।",
+  "Retry verification": "जाँच फिर से करें",
+  "AI suggestions added. Review the details before publishing.": "AI के सुझाव जोड़ दिए गए हैं। प्रकाशित करने से पहले जानकारी जाँचें।",
+  "AI suggestion failed. Please try again.": "AI सुझाव नहीं मिला। कृपया फिर कोशिश करें।",
+  "AI is generating suggestions...": "AI सुझाव तैयार कर रहा है…",
+  "Please enter at least 3 characters in the title before generating.": "सुझाव पाने के लिए नाम में कम से कम 3 अक्षर लिखें।"
 }

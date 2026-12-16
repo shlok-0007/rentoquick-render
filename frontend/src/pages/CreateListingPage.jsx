@@ -1,5 +1,5 @@
 import { useLanguage } from '../context/LanguageContext';
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listingsAPI, aiAPI } from '../api';
 import { Toaster } from "react-hot-toast";
@@ -10,7 +10,6 @@ import { steps, STEP_FIELDS, STATES, STATE_CITY_MAP, step0Schema, step1Schema, s
 import { CATEGORIES, CONDITIONS, getCategoryColor } from '../data/categories';
 import CustomDropdown from '../components/common/CustomDropdown';
 import SmartProductSuggestion from '../components/listing/SmartProductSuggestion';
-import { useListingContext } from '../context/ListingContext';
 
 
 const RENTAL_CATEGORIES = CATEGORIES.filter(({ name }) => name !== 'Other');
@@ -35,24 +34,11 @@ export default function CreateListingPage() {
     const [aiVerified, setAiVerified] = useState(false);
 
     // ── Listing Context for AI-generated field persistence ──
-    const { aiSuggestion, suggestedPrice, saveAiSuggestion, clearAiSuggestion } = useListingContext();
-    // Add this line to define the variable
-    const aiGenerated = !!aiSuggestion;
-
-    // Restore AI suggestion from context on mount (e.g. user navigated back)
-    useEffect(() => {
-        if (aiSuggestion) {
-            // Don't overwrite fields the user has already manually set.
-            // Only fill if the form field is currently empty.
-            setForm(prev => ({
-                ...prev,
-                ...(prev.category === '' && aiSuggestion.category ? { category: aiSuggestion.category } : {}),
-                ...(prev.description === '' && aiSuggestion.description ? { description: aiSuggestion.description } : {}),
-                ...(prev.tags.length === 0 && aiSuggestion.tags?.length ? { tags: aiSuggestion.tags } : {}),
-                ...(prev.pricePerDay === '' && aiSuggestion.suggestedPrice ? { pricePerDay: String(aiSuggestion.suggestedPrice) } : {}),
-            }));
-        }
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const [aiSuggestion, setAiSuggestion] = useState(null);
+    const suggestionRequest = useRef(null);
+    useEffect(() => () => suggestionRequest.current?.abort(), []);
+    const aiGenerated = Boolean(aiSuggestion);
+    const suggestedPrice = aiSuggestion?.suggestedPrice;
 
     const [form, setForm] = useState({
         title: '', description: '', category: '', condition: '',
@@ -66,6 +52,10 @@ export default function CreateListingPage() {
     const update = (key, value) => {
         if (key === 'title' || key === 'category') {
             eligibilityRequest.current?.abort();
+            suggestionRequest.current?.abort();
+            suggestionRequest.current = null;
+            setAiLoading(false);
+            setAiSuggestion(null);
             setAiVerified(false);
             setVerificationDetails(null);
         }
@@ -89,98 +79,57 @@ export default function CreateListingPage() {
     };
 
     // ── AI Auto-Fill Handler ─────────────────────────────────
-    const handleAiGenerate = useCallback(async () => {
+    const handleAiGenerate = async () => {
+        if (suggestionRequest.current) return;
         const title = form.title.trim();
         if (title.length < 3) {
-            toast.error('Please enter at least 3 characters in the title before generating.');
+            toast.error(t('Please enter at least 3 characters in the title before generating.'));
             return;
         }
 
+        const request = new AbortController();
+        suggestionRequest.current = request;
         setAiLoading(true);
-        const aiToast = toast.loading('AI is generating suggestions...', {
-            icon: <Wand2 className="w-4 h-4 animate-spin" />,
-        });
+        const notification = toast.loading(t('AI is generating suggestions...'));
 
         try {
-            const res = await aiAPI.suggest(title);
-            const data = res.data.data;
-
-            // Save to global ListingContext for cross-step persistence
-            saveAiSuggestion(data);
-
-            // ── Auto-fill Category ──
-            if (data.category) {
-                update('category', data.category);
-                setErrors(prev => ({ ...prev, category: '' }));
-                setCatSearch('');
+            const { data } = await aiAPI.suggest(title, request.signal);
+            if (request.signal.aborted) return;
+            const suggestion = data.data;
+            setAiSuggestion(suggestion);
+            setForm(previous => ({
+                ...previous,
+                category: previous.category || suggestion.category,
+                description: previous.description || suggestion.description,
+                tags: previous.tags.length ? previous.tags : suggestion.tags,
+                pricePerDay: previous.pricePerDay || (suggestion.suggestedPrice ? String(suggestion.suggestedPrice) : ''),
+            }));
+            setErrors(previous => ({ ...previous, category: '', description: '', pricePerDay: '' }));
+            toast.success(t('AI suggestions added. Review the details before publishing.'), { id: notification });
+        } catch (error) {
+            if (request.signal.aborted) {
+                toast.dismiss(notification);
+                return;
             }
-
-            // ── Auto-fill Description ──
-            if (data.description) {
-                update('description', data.description);
-                setErrors(prev => ({ ...prev, description: '' }));
-            }
-
-            // ── Auto-fill Tags ──
-            if (data.tags?.length) {
-                update('tags', data.tags);
-            }
-
-            // ── Auto-fill Price (persisted via context for Pricing page) ──
-            if (data.suggestedPrice) {
-                update('pricePerDay', String(data.suggestedPrice));
-                setErrors(prev => ({ ...prev, pricePerDay: '' }));
-            }
-
-            // Category match warning
-            if (!data.categoryMatched && data.originalCategory) {
-                toast(`AI suggested "${data.originalCategory}" — mapped to "${data.category}"`, {
-                    icon: <AlertCircle className="w-4 h-4 text-amber-500" />,
-                    duration: 5000,
-                });
-            }
-
-            // Differentiate cached vs fresh in toast
-            const cacheNote = res.data.cached ? ' (from cache)' : '';
-            toast.success(`AI suggestions applied${cacheNote}! Feel free to edit any field.`, {
-                id: aiToast,
-                duration: 3000,
-            });
-        } catch (err) {
-            const resp = err.response?.data;
-            const code = resp?.code;
-            const retryAfter = resp?.retryAfter;
-            const msg = t(resp?.message || err.message || 'AI suggestion failed. Please try again.');
-
-            // Show context-aware toast based on structured error code
-            if (code === 'ITEM_NOT_RENTABLE' || code === 'RENTAL_ELIGIBILITY_UNCONFIRMED') {
-                setErrors(previous => ({ ...previous, title: msg }));
-            }
-            if (code === 'RATE_LIMITED' || code === 'DEDUP_BLOCKED' || code === 'CIRCUIT_OPEN') {
-                toast.error(msg, {
-                    id: aiToast,
-                    duration: (retryAfter || 5) * 1000,
-                });
-            } else if (code === 'UNAVAILABLE') {
-                toast.error(msg, {
-                    id: aiToast,
-                    duration: 5000,
-                    icon: <AlertCircle className="w-4 h-4 text-amber-500" />,
-                });
-            } else {
-                toast.error(msg, {
-                    id: aiToast,
-                    duration: 4000,
-                });
-            }
+            const result = error.response?.data;
+            const message = t(result?.message || 'AI suggestion failed. Please try again.');
+            if (result?.code === 'ITEM_NOT_RENTABLE') setErrors(previous => ({ ...previous, title: message }));
+            toast.error(message, { id: notification });
         } finally {
-            setAiLoading(false);
+            if (suggestionRequest.current === request) {
+                suggestionRequest.current = null;
+                setAiLoading(false);
+            }
         }
-    }, [form.title, saveAiSuggestion, t]);
+    };
 
     // ── Smart Product Suggestion handler ──────────────────────────────
     const handleProductSelect = (product) => {
         eligibilityRequest.current?.abort();
+        suggestionRequest.current?.abort();
+        suggestionRequest.current = null;
+        setAiLoading(false);
+        setAiSuggestion(null);
         if (product.manualEntry) {
             // Manual entry — just focus the title field
             setAiVerified(false);
@@ -349,7 +298,6 @@ export default function CreateListingPage() {
             };
             const res = await listingsAPI.create(payload);
             toast.success(t('Listing published successfully!'));
-            clearAiSuggestion(); // Clear AI state after successful submission
             navigate(`/listings/${res.data.listing.slug || res.data.listing._id}`);
         } 
         catch (err) {

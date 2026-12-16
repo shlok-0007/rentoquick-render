@@ -382,6 +382,22 @@ exports.updateListing = async (req, res, next) => {
         if (title !== listing.title || category !== listing.category) {
             const issue = checkListingEligibility({ title, category });
             if (issue) return res.status(400).json({ success: false, ...issue });
+            updates.isVerifiedByAI = false;
+            updates.verificationDetails = null;
+            updates.verifiedProductId = null;
+        }
+
+        if (updates.availability) {
+            const changes = updates.availability;
+            const min = changes.minRentalDays ?? listing.availability?.minRentalDays ?? 1;
+            const max = changes.maxRentalDays ?? listing.availability?.maxRentalDays ?? 30;
+            if (min > max) {
+                return res.status(400).json({ success: false, message: 'Maximum rental days must be at least the minimum' });
+            }
+            delete updates.availability;
+            for (const [key, value] of Object.entries(changes)) {
+                updates['availability.' + key] = value;
+            }
         }
 
         listing = await Listing.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updates, {

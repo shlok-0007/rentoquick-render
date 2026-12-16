@@ -116,10 +116,20 @@ router.post('/verify', protect, async (req, res) => {
             category,
         });
 
-        if (!verification) {
+        if (verification?.providerIssue === 'RATE_LIMITED') {
+            return res.status(429).json({
+                success: false,
+                code: 'VERIFICATION_BUSY',
+                message: 'Product verification is busy. Try again shortly.',
+                verification: null,
+            });
+        }
+
+        if (!verification || verification.providerIssue) {
             return res.status(503).json({
                 success: false,
-                message: 'AI verification is currently unavailable. You can still create the listing manually.',
+                code: 'VERIFICATION_UNAVAILABLE',
+                message: 'Product verification could not finish. Try again or enter the item details manually.',
                 verification: null,
             });
         }

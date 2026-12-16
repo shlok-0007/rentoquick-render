@@ -8,21 +8,9 @@
  * GROQ_API_KEY — Your Groq API key
  */
 
-const OpenAI = require('openai');
+const { requestListingJson } = require('./groqListingClient');
 const { assessProductMatch, blockedItem, rentalRejection, rentalCategoryNames } = require('./listingEligibility');
 
-// Built lazily: the OpenAI constructor throws when the key is missing, which
-// would crash the server at import time on any environment without GROQ_API_KEY.
-let groqClient = null;
-function getGroq() {
-    if (!groqClient) {
-        groqClient = new OpenAI({
-            apiKey: process.env.GROQ_API_KEY,
-            baseURL: 'https://api.groq.com/openai/v1',
-        });
-    }
-    return groqClient;
-}
 const SYSTEM_PROMPT = `You are a product verification assistant for a rental marketplace.
 Given a product title and description, verify if this product exists in the consumer market.
 
@@ -45,24 +33,11 @@ Rules:
 - If the product seems fabricated, vague, or non-existent, set isValid to false.
 - Return ONLY the JSON object, nothing else.`;
 
-/**
- * Verify a product using the Groq API.
- * @param {{ title: string, description: string }} product
- * @returns {Promise<{
- * isValid: boolean,
- * confidenceScore: number,
- * standardizedCategory: string,
- * suggestedThumbnail: string,
- * suggestedDescription: string,
- * suggestedFeatures: string[],
- * verifiedAt: string
- * } | null>}
- */
 async function verifyProduct(product) {
     if (blockedItem(product)) return { eligibilityIssue: rentalRejection() };
-    if (!process.env.GROQ_API_KEY) {
+    if (!process.env.GROQ_API_KEY?.trim()) {
         console.warn('[GroqVerify] GROQ_API_KEY not set — skipping verification');
-        return null;
+        return { providerIssue: 'NOT_CONFIGURED' };
     }
 
     const { title, description } = product;
@@ -74,20 +49,21 @@ async function verifyProduct(product) {
     const userMessage = `Product Title: "${title}"\nProduct Description: "${description || 'N/A'}"`;
 
     try {
-        const completion = await getGroq().chat.completions.create({
-            model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+        const completion = await requestListingJson({
             messages: [
-                { role: "system", content: SYSTEM_PROMPT },
-                { role: "user", content: userMessage }
+                { role: 'system', content: SYSTEM_PROMPT },
+                { role: 'user', content: userMessage },
             ],
-            // Ye ensure karega ki model strictly JSON return kare bina kisi markdown ke
-            response_format: { type: "json_object" },
             temperature: 0.1,
-            max_tokens: 512,
+            maxTokens: 1200,
+            timeout: 6000,
         });
 
-        const content = completion.choices[0].message.content;
+        const content = completion.choices?.[0]?.message?.content;
         const result = JSON.parse(content);
+        if (!result || typeof result.isValid !== 'boolean' || typeof result.rentalEligible !== 'boolean') {
+            return { providerIssue: 'INVALID_RESPONSE' };
+        }
         const eligibilityIssue = assessProductMatch(product, result);
         if (eligibilityIssue) return { eligibilityIssue };
 
@@ -105,8 +81,9 @@ async function verifyProduct(product) {
             verifiedAt: new Date().toISOString(),
         };
     } catch (err) {
-        console.error('[GroqVerify] Error:', err.message);
-        return null;
+        console.warn('[GroqVerify] Provider request failed', { status: err.status, code: err.code, type: err.name });
+        if (err.status === 429) return { providerIssue: 'RATE_LIMITED' };
+        return { providerIssue: 'UNAVAILABLE' };
     }
 }
 

@@ -171,12 +171,12 @@ export const analyticsAPI = {
 // ──── Products (Smart Suggestion) ───────────────────
 export const productsAPI = {
     search: (query) => api.get('/products/search', { params: { q: query } }),
-    verify: (data) => api.post('/products/verify', data),
+    verify: (data, signal) => api.post('/products/verify', data, { signal }),
 };
 
 // ──── AI Auto-Fill Suggestions ────────────────────
 export const aiAPI = {
-    suggest: (productTitle) => api.post('/ai/suggest', { productTitle }, { timeout: 25000 }),
+    suggest: (productTitle, signal) => api.post('/ai/suggest', { productTitle }, { signal, timeout: 20000 }),
 };
 
 export const messagesAPI = {
